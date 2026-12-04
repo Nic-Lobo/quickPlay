@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Controls, Forms,
-  StdCtrls, ExtCtrls, Buttons, VirtualTrees, VirtualTrees.Types, activeX, uQPVTEditor,
+  StdCtrls, ExtCtrls, Buttons, VirtualTrees, VirtualTrees.Types, uVTHeaderFix, activeX, uQPVTEditor,
   fjWinFontForm;
 
 type

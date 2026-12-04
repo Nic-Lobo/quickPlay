@@ -42,6 +42,7 @@ uses
   uQPDir in 'uQPDir.pas',
   uQuery in 'uQuery.pas',
   uQPVTEditor in 'uQPVTEditor.pas',
+  uVTHeaderFix in 'uVTHeaderFix.pas',
   uQPVTQueryEditor in 'uQPVTQueryEditor.pas',
   uQPConst in 'uQPConst.pas',
   fTools in 'fTools.pas' {FrmToolCfg},

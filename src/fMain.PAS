@@ -66,7 +66,7 @@ interface
 uses Windows, Classes, SysUtils, Graphics, Controls, Forms,
      Dialogs, Menus, ComCtrls, StdActns, ActnList, ImgList,
      activeX, ExtCtrls, StdCtrls,  Contnrs, GraphicEX,
-     VirtualTrees, VirtualTrees.Types, uSettings, JvComponent, Messages,
+     VirtualTrees, VirtualTrees.Types, uVTHeaderFix, uSettings, JvComponent, Messages,
      JvTrayIcon, JvDragDrop, JvAppInst, ToolWin,
      uQPDir, uRomList, uEmuList, uRom, uEmu, uJCompression, ujprocesses,
      uToolList, uMediaPanelClasses,uMediaTabClass, uQPMiscTypes, JvComponentBase,
