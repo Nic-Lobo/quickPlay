@@ -467,15 +467,14 @@ Function GetCurrentUserSidAsString() : String;
 const
   BUFFER_SIZE = 1000;
 var
-  mySID : Array[0..MAX_PATH-1] of Char;
-  pMySid : PAnsiChar;
+  pMySid : PChar; //allocated by ConvertSidToStringSid, freed with LocalFree
 
   hProcessToken: THandle;
   hAccessToken: THandle;
   szBuffer: PChar;
   dwBufferSize: DWORD;
 begin
-  PmySid := MySid;
+  pMySid := nil;
   Result := '';
   //Work out what the current users HKEY_User key is
   szBuffer := StrAlloc (BUFFER_SIZE);
@@ -485,13 +484,15 @@ begin
     if OpenProcessToken (hProcessToken, TOKEN_READ, hAccessToken) then
       if Windows.GetTokenInformation (hAccessToken, TokenUser, szBuffer,
            BUFFER_SIZE, dwBufferSize) then
-        if not ConvertSidToStringSid(PTokenUser(szBuffer)^.User.Sid, pmySID) then
+        if not ConvertSidToStringSid(PTokenUser(szBuffer)^.User.Sid, pMySid) then
           raise Exception.Create('Unable to find user SID for registry profile')
         else
-          Result := pMySID;
+          Result := pMySid;
 
   finally
     StrDispose (szBuffer);
+    if pMySid <> nil then
+      LocalFree(HLOCAL(pMySid));
   end;
 
 end;
