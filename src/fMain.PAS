@@ -2106,7 +2106,7 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-// View menu / Ctrl+I / controller Y: show or hide the game info text below the
+// View menu / Space key in the lists / controller Y: show or hide the game info text below the
 // images.  Looking the text up in big dat files takes time, so switching it off
 // makes browsing faster.  Not saved: it is on again after a restart.
 procedure TMainFrm.ToggleInfoText(Sender: TObject);
@@ -4267,10 +4267,11 @@ begin
   //keep the ROM list (and its splitters) reachable when the window gets smaller.
   PanContent.OnResize := PanContentResize;
 
-  //View menu: show/hide the game info text below images (Ctrl+I)
+  //View menu: show/hide the game info text below images. The Space key is
+  //handled in the trees' OnKeyDown (a menu shortcut would also catch spaces
+  //typed in the filter box), so it is only shown in the caption.
   _MnuInfoText := TMenuItem.Create(Self);
-  _MnuInfoText.Caption := 'Show &Game Info below Images';
-  _MnuInfoText.ShortCut := Menus.ShortCut(Ord('I'), [ssCtrl]);
+  _MnuInfoText.Caption := 'Show &Game Info below Images' + #9 + 'Space';
   _MnuInfoText.Checked := True;
   _MnuInfoText.OnClick := ToggleInfoText;
   View1.Add(_MnuInfoText);
@@ -4954,6 +4955,16 @@ procedure TMainFrm.VTRomsKeyDown(Sender: TObject; var Key: Word;
   Shift: TShiftState);
    var cur : smallint;
 begin
+  //Space: show/hide the game info below the images - unless the space is part
+  //of an incremental search ('super mario')
+  if (Key = VK_SPACE) and (Shift = []) and not TBaseVirtualTree(Sender).IsEditing and
+     not (tsIncrementalSearching in TBaseVirtualTree(Sender).TreeStates) then
+  begin
+    ToggleInfoText(Self);
+    Key := 0;
+    Exit;
+  end;
+
 
   If (VTRoms.FocusedNode <> nil) then
   begin
@@ -5504,6 +5515,16 @@ end;
 procedure TMainFrm.VTdirKeyDown(Sender: TObject; var Key: Word;
   Shift: TShiftState);
 begin
+  //Space: show/hide the game info below the images - unless the space is part
+  //of an incremental search ('super mario')
+  if (Key = VK_SPACE) and (Shift = []) and not TBaseVirtualTree(Sender).IsEditing and
+     not (tsIncrementalSearching in TBaseVirtualTree(Sender).TreeStates) then
+  begin
+    ToggleInfoText(Self);
+    Key := 0;
+    Exit;
+  end;
+
   If (VTDir.FocusedNode <> nil) and (Key = VK_DELETE) then
     ActDelFol.Execute;
 end;
