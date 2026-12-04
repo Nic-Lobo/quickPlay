@@ -289,6 +289,8 @@ end;
 procedure TFrmMediaPanelOptions.SaveTabConfig();
 var
   MediaTab : TJMediaTab;
+  ThumbOpt : TJTabThumbNailOpt;
+  ImageOpt : TJTabImagesOpt;
 begin
   MediaTab := MS.Systems[_SelectedSystem].Tabs[_SelectedTab];
 
@@ -299,22 +301,21 @@ begin
   MediaTab.Paths.Clear;
   MediaTab.Paths.AddStrings(LstPaths.Items);
 
-  With MediaTab.ThumbOpt do
-  begin
-    Width := TxtThumbWidth.Value;
-    Height := TxtThumbHeight.Value;
-    VerticalGap := TxtThumbVertGap.Value;
-    HorizontalGap := TxtThumbHorzGap.Value;
-    ShowCaption := ChkThumbCaption.Checked;
-    CaptionOnTop := RadThumbOnTop.Checked; 
-  end;
+  //record properties can't be changed field by field, so fill a copy and assign it.
+  ThumbOpt := MediaTab.ThumbOpt;
+  ThumbOpt.Width := TxtThumbWidth.Value;
+  ThumbOpt.Height := TxtThumbHeight.Value;
+  ThumbOpt.VerticalGap := TxtThumbVertGap.Value;
+  ThumbOpt.HorizontalGap := TxtThumbHorzGap.Value;
+  ThumbOpt.ShowCaption := ChkThumbCaption.Checked;
+  ThumbOpt.CaptionOnTop := RadThumbOnTop.Checked;
+  MediaTab.ThumbOpt := ThumbOpt;
 
-  With MediaTab.ImageOpt do
-  begin
-    SlideShowEnabled := ChkEnableSlideShow.Checked;
-    SlideShowTimeout := TxtImageSlideTime.Value;
-    ShowControlBar := ChkShowControlBar.Checked;
-  end;
+  ImageOpt := MediaTab.ImageOpt;
+  ImageOpt.SlideShowEnabled := ChkEnableSlideShow.Checked;
+  ImageOpt.SlideShowTimeout := TxtImageSlideTime.Value;
+  ImageOpt.ShowControlBar := ChkShowControlBar.Checked;
+  MediaTab.ImageOpt := ImageOpt;
 
   //item 0 is '(none)'
   if CmbInfoTab.ItemIndex > 0 then
