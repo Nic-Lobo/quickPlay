@@ -1,26 +1,23 @@
 unit uJCompressZip;
 
+// Zip support for the compression framework (IJCompressible).
+//
+// Originally written against DelphiZip/ZipMaster 1.79 and its DelZip179.dll.
+// Rewritten to use Delphi's built in System.Zip (TZipFile), so no external dll
+// is needed and filenames work on Unicode Delphi.
+
 interface
 
-uses SysUtils, Classes, ComCtrls, uJCompression, ZipMstr, SyncObjs;
+uses SysUtils, Classes, uJCompression, SyncObjs;
 
 type
 
   TJZip = class(TInterfacedObject, IJCompressible)
   private
-  ZipOne : TCriticalSection;
+    ZipOne : TCriticalSection;
     _CompressMode : TJCompressMode;
-    _ZipMstr : TZipMaster;
-    _origAddOpt : AddOpts;
-    _origExtOpt : ExtrOpts;
-    _Extracted : TStringList;
-    _ZipStream : TZipStream;
-    _CurrentFile : String;
     Function GetCurrentMode() : TJCompressMode;
     Function GetFullName() : String;
-    procedure OpenZip(infile : String);
-    procedure ResetZipMstr();
-    procedure ZipProgress(Sender: TObject; ProgrType: ProgressType; Filename: String; FileSize: Int64);
   public
     constructor Create;
     destructor Destroy;override;
@@ -35,7 +32,7 @@ type
     Function  SupportsFileName(Input : TFileName; Operation : TJCompressMode) : Boolean; //based on full filename
     Procedure UnCompressFile(input : TFileName; OutputDir : String; Opt_Diff, Opt_Path, Opt_OW : boolean;
       var FilesUncompressed : TStringList; ExtractFilter : String = '*.*');
-    Procedure UnCompressFileToStream(inZipFile : TFileName; FileInZip : String; 
+    Procedure UnCompressFileToStream(inZipFile : TFileName; FileInZip : String;
         var TheStream : TMemoryStream);
     Function  VerifyFile(input : TFileName) : Boolean;
 
@@ -44,54 +41,71 @@ type
 
 implementation
 
-uses Windows, JCLStrings, JCLSysInfo, uJFile, ujCompressResourceStrs;
+uses System.Zip, System.IOUtils, System.Masks, System.Types,
+     JCLStrings, uJFile, ujCompressResourceStrs;
 
-procedure TJZip.ZipProgress(Sender: TObject; ProgrType: ProgressType; Filename: String; FileSize: Int64);
+{------------------------------------------------------------------------------}
+{ helpers                                                                      }
+{------------------------------------------------------------------------------}
+
+// zip entries use '/', QuickPlay uses '\'.
+function ToZipName(const Name : String) : String;
 begin
-  Case ProgrType of
-    NewFile : _Extracted.Add(FileName);
+  Result := StringReplace(Name, '\', '/', [rfReplaceAll]);
+end;
+
+function FromZipName(const Name : String) : String;
+begin
+  Result := StringReplace(Name, '/', '\', [rfReplaceAll]);
+end;
+
+// case insensitive lookup that ignores the type of path separator.
+function FindEntry(Zip : TZipFile; const Name : String) : Integer;
+var
+  i : Integer;
+  Wanted : String;
+begin
+  Result := -1;
+  Wanted := ToZipName(Name);
+  for i := 0 to Zip.FileCount-1 do
+    if SameText(Zip.FileNames[i], Wanted) then
+    begin
+      Result := i;
+      Exit;
+    end;
+end;
+
+// opens an existing zip for adding, or creates a new one.
+function OpenForWrite(const FileName : String) : TZipFile;
+begin
+  Result := TZipFile.Create;
+  try
+    if FileExists(FileName) then
+      Result.Open(FileName, zmReadWrite)
+    else
+      Result.Open(FileName, zmWrite);
+  except
+    FreeAndNil(Result);
+    raise;
   end;
 end;
 
+{------------------------------------------------------------------------------}
+{ TJZip                                                                        }
 {------------------------------------------------------------------------------}
 
 constructor TJZip.Create();
 begin
   inherited;
   ZipOne := TCriticalSection.Create;
-  _CurrentFile := '';
-  _ZipStream := TZipSTream.Create;
-  _Extracted := TStringList.Create;
-  _ZipMstr := TZipMaster.Create(nil);
-  _ZipMstr.Unattended := True;
-  _ZipMstr.OnProgress := ZipProgress;
-  
-  //load the DLLS and determine what level of support we have.
-
-  // with DelphiZip 1.79 there is now only one dll for read and write.
-
-  Try
-    _ZipMstr.Dll_Load := True;
-    _CompressMode := cmFull;
-  Except
-    _CompressMode := cmNone;
-  end;
-
-  //save the original options
-  _origAddOpt := _ZipMstr.AddOptions;
-  _origExtOpt := _ZipMstr.ExtrOptions;
+  //System.Zip is part of the RTL, so reading and writing is always available.
+  _CompressMode := cmFull;
 end;
 
 {------------------------------------------------------------------------------}
 
 destructor TJZip.destroy();
 begin
-  //depending on what mode we have, unload the required dlls.
-  if _ZipMstr.Dll_Load then
-    _ZipMstr.Dll_Load := False;
-    
-  FreeAndNil(_ZipMstr);
-  FreeAndNil(_Extracted);
   FreeAndNil(ZipOne);
   inherited;
 end;
@@ -111,165 +125,188 @@ begin
 end;
 
 {------------------------------------------------------------------------------}
+{                   Public Routines                                            }
+{------------------------------------------------------------------------------}
 
-procedure TJZip.OpenZip(infile : String);
+// adds all files below Directory that match one of the masks in Filter,
+// keeping their path relative to Directory.
+procedure TJZip.CompressDirectory(Directory : String; FileName : TFileName; Filter : TStrings);
+var
+  Zip : TZipFile;
+  Files : TStringDynArray;
+  Masks : TStringList;
+  i, m : Integer;
+  BaseDir, RelName : String;
 begin
-  if JCLStrings.StrCompare(inFile, _CurrentFile) <> 0 then
-  begin
-    ResetZipMstr();
-    _CurrentFile := inFile;
-    _ZipMstr.ZipFileName := inFile;
-  end
-  else
-  begin
-    //just clear the fspecargs, the file is currently open
-    //_ZipMstr.FSpecArgs.Clear;
+  BaseDir := IncludeTrailingPathDelimiter(Directory);
+  Masks := TStringList.Create;
+  try
+    Masks.AddStrings(Filter);
+    if Masks.Count = 0 then
+      Masks.Add('*.*');
+
+    ZipOne.Enter;
+    try
+      try
+        Zip := OpenForWrite(FileName);
+        try
+          for m := 0 to Masks.Count-1 do
+          begin
+            Files := TDirectory.GetFiles(BaseDir, Masks[m], TSearchOption.soAllDirectories);
+            for i := 0 to High(Files) do
+            begin
+              RelName := ToZipName(ExtractRelativePath(BaseDir, Files[i]));
+              if FindEntry(Zip, RelName) = -1 then
+                Zip.Add(Files[i], RelName);
+            end;
+          end;
+        finally
+          Zip.Free;
+        end;
+      except
+        on E : Exception do
+          raise EJCompressException.Create(COMP_WRITE_ERROR + ' - ' + E.Message);
+      end;
+    finally
+      ZipOne.Leave;
+    end;
+  finally
+    FreeAndNil(Masks);
   end;
 end;
 
 {------------------------------------------------------------------------------}
 
-procedure TJZip.ResetZipMstr();
-begin
-  _CurrentFile := '';
-  _ZipMstr.rootDir := '';
-  _ZipMstr.FSpecArgs.Clear;
-  //reset back to default *.* behaviour, I dont know if this is needed really..
-  _ZipMstr.FSpecArgs.Add('*.*');
-  _ZipMstr.ZipFileName := '';
-  _ZipMstr.AddOptions := _OrigAddOpt;
-  _ZipMstr.ExtrOptions := _OrigExtOpt;
-end;
-
-{------------------------------------------------------------------------------}
-{                   Public Routines                                            }
-{------------------------------------------------------------------------------}
-
-procedure TJZip.CompressDirectory(Directory : String; FileName : TFileName; Filter : TStrings);
-begin
-  ResetZipMstr();
-  OpenZip(FileName);
-    //set up the zip component to the way we need it.
-    _ZipMstr.RootDir := Directory;
-    _ZipMstr.AddOptions := _ZipMstr.AddOptions + [AddForceDest];
-    _ZipMstr.AddOptions := _ZipMstr.AddOptions + [AddRecurseDirs];
-    _ZipMstr.AddOptions := _ZipMstr.AddOptions + [AddDirNames];
-    _ZipMstr.AddOptions := _ZipMstr.AddOptions + [AddSeparateDirs];
-
-    _ZipMstr.FSpecArgs.Clear;
-    _ZipMstr.FSpecArgs.AddStrings(Filter);
-    _ZipMstr.AddCompLevel := 9;
-
-    if _ZipMstr.Add <> 0 then
-      Raise EJCompressException.Create(COMP_WRITE_ERROR + ' - ' + IntToStr(_ZipMstr.ErrCode));
-
-end;
-
-{------------------------------------------------------------------------------}
-
 procedure TJZip.CompressSingleFile(input, Output : TFileName);
+var
+  Zip : TZipFile;
 begin
-  ResetZipMstr();
-  OpenZip(Output);
-    _ZipMstr.FSpecArgs.Clear;
-    _ZipMstr.FSpecArgs.Add(input);
-    _ZipMstr.AddCompLevel := 9;
-    if _ZipMstr.Add <> 0 then
-      Raise EJCompressException.Create(COMP_WRITE_ERROR + ' - ' + IntToStr(_ZipMstr.ErrCode));
+  ZipOne.Enter;
+  try
+    try
+      Zip := OpenForWrite(Output);
+      try
+        Zip.Add(input, ExtractFileName(input));
+      finally
+        Zip.Free;
+      end;
+    except
+      on E : Exception do
+        raise EJCompressException.Create(COMP_WRITE_ERROR + ' - ' + E.Message);
+    end;
+  finally
+    ZipOne.Leave;
+  end;
 end;
 
 {------------------------------------------------------------------------------}
 
 Procedure TJZip.ListContentsOfFile(var Contents : TStrings; FileName : TFileName);
 var
+  Zip : TZipFile;
   i : Integer;
 begin
-  OpenZip(FileName);
   Contents.Clear;
-  for i := 0 to _ZipMstr.Count-1 do
-    Contents.Add(_ZipMstr.DirEntry[i].FileName);
+  ZipOne.Enter;
+  try
+    Zip := TZipFile.Create;
+    try
+      try
+        Zip.Open(FileName, zmRead);
+      except
+        //not a readable zip: report no contents, as the dll version did.
+        Exit;
+      end;
+      for i := 0 to Zip.FileCount-1 do
+        //skip folder entries
+        if (Zip.FileNames[i] <> '') and (Zip.FileNames[i][Length(Zip.FileNames[i])] <> '/') then
+          Contents.Add(FromZipName(Zip.FileNames[i]));
+    finally
+      Zip.Free;
+    end;
+  finally
+    ZipOne.Leave;
+  end;
 end;
 
 {------------------------------------------------------------------------------}
 
+// renames the only file inside the zip so it matches the zip's own name
+// (keeping the file's extension).  TZipFile can't rename in place, so the
+// archive is rewritten.
 procedure TJZip.RenameContentToFile(FileName : TFileName);
-Var
-  RenRec : pZipRenameRec;
-  ZipRenameList : TList;
-  TmpZip : ^ZipDirEntry;
-  Path, OldName, NewName : String;
-  RError, i : Integer;
-Begin
+var
+  Zip, NewZip : TZipFile;
+  Data : TBytes;
+  OldName, NewName, TmpFile : String;
+begin
+  ZipOne.Enter;
+  try
+    Zip := TZipFile.Create;
+    try
+      Zip.Open(FileName, zmRead);
+      if Zip.FileCount <> 1 then
+        raise EJCompressException.Create(COMP_MORE_THAN_ONE_FILE);
 
-  OpenZip(FileName);
+      OldName := FromZipName(Zip.FileNames[0]);
+      NewName := ChangeFileExt(ExtractFileName(FileName), ExtractFileExt(OldName));
 
-    if _ZipMstr.zipcontents.count = 1 then
+      if StrCompare(ChangeFileExt(OldName,''), ChangeFileExt(NewName,'')) = 0 then
+        Exit; //already named correctly
+
+      Zip.Read(0, Data);
+      Zip.Close;
+    finally
+      Zip.Free;
+    end;
+
+    TmpFile := FileName + '.qptmp';
+    NewZip := TZipFile.Create;
+    try
+      NewZip.Open(TmpFile, zmWrite);
+      NewZip.Add(Data, ToZipName(NewName));
+      NewZip.Close;
+    finally
+      NewZip.Free;
+    end;
+
+    if not DeleteFile(FileName) or not RenameFile(TmpFile, FileName) then
     begin
-
-      TmpZip := _ZipMstr.ZipContents.Items[0];
-
-      OldName := TmpZip^.FileName;
-
-      Path := ExtractFileExt(OldName);
-
-      NewName := ChangeFileExt(ExtractFileName(FileName), Path);
-
-      If StrCompare(ChangeFileExt(OldName,''), ChangeFileExt(NewName,'')) <> 0  then
-      Begin
-        New(RenRec);
-        Try
-          ZipRenameList := TList.Create;
-
-          RenRec^.Source := OldName;
-          RenRec^.Dest := NewName;
-          RenRec^.DateTime := 0;
-
-          ZipRenameList.Add(RenRec);
-
-          RError := _ZipMstr.Rename(ZipRenameList, 0);
-
-          if RError <> 0  then
-            raise EJCompressException.Create('Error ' + IntToStr( RError ) + ' occurred in rename zip specification(s)');
-
-        Finally
-          for i := 0 to ZipRenameList.Count - 1 do
-          begin
-            RenRec := ZipRenameList.Items[i];
-            Dispose( RenRec );
-          end;
-
-          FreeAndNil(ZipRenameList);
-        end;
-
-      End;
-
-    end
-    else
-      raise EJCompressException.Create(COMP_MORE_THAN_ONE_FILE);
-
-End;
+      DeleteFile(TmpFile);
+      raise EJCompressException.Create('Error occurred in rename zip specification(s): ' + FileName);
+    end;
+  finally
+    ZipOne.Leave;
+  end;
+end;
 
 {------------------------------------------------------------------------------}
 
+// renames the zip file after the only file inside it.
 procedure TJZip.RenameFileToContent(FileName : TFileName);
-Var
+var
+  Zip : TZipFile;
   Name : String;
-  TmpZip : ^ZipDirEntry;
-Begin
-  OpenZip(FileName);
+begin
+  ZipOne.Enter;
+  try
+    Zip := TZipFile.Create;
+    try
+      Zip.Open(FileName, zmRead);
+      if Zip.FileCount <> 1 then
+        Raise EJCompressException.Create(COMP_MORE_THAN_ONE_FILE);
+      Name := ExtractFileName(FromZipName(Zip.FileNames[0]));
+    finally
+      Zip.Free;
+    end;
+  finally
+    ZipOne.Leave;
+  end;
 
-    if _ZipMstr.zipcontents.count = 1 then
-    begin
-      TmpZip := _ZipMstr.ZipContents.Items[0];
-
-      name := TmpZip^.FileName;
-      name := ChangeFileExt(name,'.zip');
-      if not renameFile(FileName, name) then
-        raise EJCompressException.Create('Error renaming file to' + Name);
-    end
-    else
-      Raise EJCompressException.Create(COMP_MORE_THAN_ONE_FILE);
-End;
+  Name := IncludeTrailingPathDelimiter(ExtractFilePath(FileName)) + ChangeFileExt(Name, '.zip');
+  if not RenameFile(FileName, Name) then
+    raise EJCompressException.Create('Error renaming file to' + Name);
+end;
 
 {------------------------------------------------------------------------------}
 
@@ -297,92 +334,123 @@ end;
 
 {------------------------------------------------------------------------------}
 
+// Extracts the files matching ExtractFilter.
+//  Opt_Diff : extract into a sub folder named after the zip
+//  Opt_Path : keep the folder structure stored in the zip
+//  Opt_OW   : overwrite existing files
+// FilesUncompressed receives the full path of every file written.
 Procedure TJZip.UnCompressFile(input : TFileName; OutputDir : String; Opt_Diff, Opt_Path, Opt_OW : boolean;
     var FilesUncompressed : TStringList; ExtractFilter : String = '*.*');
 var
-  temp : string;
-  Result : Integer;
+  Zip : TZipFile;
+  BaseDir, EntryName, Target : String;
+  Data : TBytes;
+  i : Integer;
+  Matches : Boolean;
 begin
-    FilesUncompressed.Clear;
-    Openzip(input);
+  FilesUncompressed.Clear;
+  if ExtractFilter = '' then
+    ExtractFilter := '*.*';
 
-    with _ZipMstr do
-    begin
+  if Opt_Diff then
+    BaseDir := IncludeTrailingPathDelimiter(OutputDir) + ChangeFileExt(ExtractFileName(input), '')
+  else
+    BaseDir := OutputDir;
+  BaseDir := IncludeTrailingPathDelimiter(BaseDir);
+  ForceDirectories(BaseDir);
 
-      if Opt_Diff = true then
+  ZipOne.Enter;
+  try
+    Zip := TZipFile.Create;
+    try
+      try
+        Zip.Open(input, zmRead);
+      except
+        on E : Exception do
+          Raise EJCompressException.Create(COMP_ARCHIVE_NOT_EXTRACTED + E.Message);
+      end;
+
+      for i := 0 to Zip.FileCount-1 do
       begin
-        temp := ExtractFileName(input);
-        Temp := ChangeFileExt(Temp, '');
-        temp := IncludeTrailingPathDelimiter(OutputDir) + Temp;
+        EntryName := FromZipName(Zip.FileNames[i]);
+        if (EntryName = '') or (EntryName[Length(EntryName)] = '\') then
+          continue; //folder entry
 
-        if (Not DirectoryExists(Temp)) then
-          CreateDir(temp);
+        //the filter can be a mask (*.ips) or an exact name, possibly with a path.
+        Matches := MatchesMask(ExtractFileName(EntryName), ExtractFileName(ExtractFilter)) or
+                   SameText(EntryName, FromZipName(ExtractFilter));
+        if not Matches then
+          continue;
 
-        ExtrBaseDir := IncludeTrailingPathDelimiter(temp);
-      end
-      else
-        ExtrBaseDir := IncludeTrailingPathDelimiter(OutputDir);
-                                             
-      SetCurrentDir(ExtrBaseDir);
+        if Opt_Path then
+          Target := BaseDir + EntryName
+        else
+          Target := BaseDir + ExtractFileName(EntryName);
 
-      If Opt_OW Then
-        ExtrOptions:=ExtrOptions+[ExtrOverwrite]
-      else
-        ExtrOptions:=ExtrOptions-[ExtrOverwrite];
+        if FileExists(Target) and (not Opt_OW) then
+          continue;
 
-      If Opt_Path Then
-        ExtrOptions:=ExtrOptions+[ExtrDirNames]
-      else
-        ExtrOptions:=ExtrOptions-[ExtrDirNames];
-
-      FSpecArgs.Clear;
-      FSpecArgs.Add(ExtractFilter);
-
-      //clear internal extraction list.
-
-      _Extracted.Clear;
-      Result := Extract;
-
-      if (Result <> 0) and (Result <> 10502) then
-        Raise EJCompressException.Create(COMP_ARCHIVE_NOT_EXTRACTED + IntToStr(_ZipMstr.ErrCode));
-
-      FilesUncompressed.AddStrings(_Extracted);
-
+        try
+          Zip.Read(i, Data);
+          ForceDirectories(ExtractFilePath(Target));
+          TFile.WriteAllBytes(Target, Data);
+          FilesUncompressed.Add(Target);
+        except
+          on E : Exception do
+            Raise EJCompressException.Create(COMP_ARCHIVE_NOT_EXTRACTED + E.Message);
+        end;
+      end;
+    finally
+      Zip.Free;
     end;
+  finally
+    ZipOne.Leave;
+  end;
 end;
 
 {------------------------------------------------------------------------------}
 
 Procedure TJZip.UnCompressFileToStream(inZipFile : TFileName; FileInZip : String;
         var TheStream : TMemoryStream);
+var
+  Zip : TZipFile;
+  Data : TBytes;
+  Index : Integer;
 begin
+  ZipOne.Enter;
+  try
+    Zip := TZipFile.Create;
+    try
+      try
+        Zip.Open(inZipFile, zmRead);
+      except
+        Exit; //unreadable zip, leave the stream untouched (as before)
+      end;
 
-   OpenZip(inZipFile);
+      Index := FindEntry(Zip, FileInZip);
+      if Index = -1 then
+        Exit;
 
-    _ZipStream := _ZipMstr.ExtractFileToStream(FileInZip);
-    if (_ZipStream <> nil) and (_ZipStream.Size > 0) then
-    begin
-      theStream.Clear;
-      theStream.LoadFromStream(_ZipStream);
-      theSTream.Position := 0;
-    end
-
+      Zip.Read(Index, Data);
+      if Length(Data) > 0 then
+      begin
+        TheStream.Clear;
+        TheStream.WriteBuffer(Data[0], Length(Data));
+        TheStream.Position := 0;
+      end;
+    finally
+      Zip.Free;
+    end;
+  finally
+    ZipOne.Leave;
+  end;
 end;
 
 {------------------------------------------------------------------------------}
 
 Function  TJZip.VerifyFile(input : TFileName) : Boolean;
 begin
-
-    ResetZipMstr();
-    _ZipMstr.ZipFileName := input;
-    // If the zip file is invalid, then the last error message will
-    // be a 11036 message.
-    if _ZipMstr.ErrCode = 11036 then
-      Result := False
-    else
-      Result := True;
-
+  Result := TZipFile.IsValid(input);
 end;
 
 end.
