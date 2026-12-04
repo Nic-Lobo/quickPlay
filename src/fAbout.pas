@@ -50,7 +50,7 @@ end;
 
 procedure TAboutBox.FormCreate(Sender: TObject);
 begin
-  Version.Caption := QPVer;
+  Version.Caption := QPDisplayVer + ' (based on QuickPlay ' + QPVer + ')';
   lblVTVer.Caption := 'VirtualTreeView (JAM Software)'; // VTVersion no longer exists in current VirtualTreeView
 end;
 

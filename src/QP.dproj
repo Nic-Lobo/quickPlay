@@ -51,10 +51,13 @@
         <DCC_SYMBOL_PLATFORM>false</DCC_SYMBOL_PLATFORM>
         <DCC_UsePackage>VCL50;VCLX50;VCLSMP50;VCLDB50;VCLADO50;ibevnt50;VCLBDE50;VCLDBX50;QRPT50;TEEUI50;TEEDB50;TEE50;DSS50;TEEQR50;VCLIB50;VCLMID50;VCLIE50;INETDB50;INET50;NMFAST50;WEBMID50;dclaxserver50;DragDropD5;RXDB5;graphicsex9;dcl3rdparty;G32_D5;GridPackd5;DSMixer_d5;INDY50;ICSDEL50;JVMYCOMP100_R50;JvPBGoodies100_R50;FlatStyle_D5;dfwD5;ProgramTrackerPackage;Vsf5;tziptv5;LightColorPropertyD_D5;MacOS8Platiinum;TMSD5;rtl;vcl;vclx;VclSmp;JvCoreD10R;JvWizardD10R;$(DCC_UsePackage)</DCC_UsePackage>
         <VerInfo_MajorVer>4</VerInfo_MajorVer>
+        <VerInfo_MinorVer>8</VerInfo_MinorVer>
+        <VerInfo_Release>0</VerInfo_Release>
+        <VerInfo_Build>1</VerInfo_Build>
         <DCC_GenerateStackFrames>true</DCC_GenerateStackFrames>
         <DCC_DcuOutput>..\dcu</DCC_DcuOutput>
         <DCC_ExeOutput>..\qp</DCC_ExeOutput>
-        <VerInfo_Keys>CompanyName=John Scott;FileDescription=Quickplay the multi-emulator frontend;FileVersion=4.0.0.0;InternalName=qp.exe;LegalCopyright=John Scott;LegalTrademarks=John Scott;OriginalFilename=qp.exe;ProductName=QuickPlay - MAME Edition;ProductVersion=4.0</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=;FileDescription=QuickPlay multi-emulator frontend (Restomod Edition - NL Fork);FileVersion=4.8.0.1;InternalName=qp.exe;LegalCopyright=John Scott, Tony Woode and contributors (BSD-3);LegalTrademarks=;OriginalFilename=qp.exe;ProductName=QuickPlay Restomod Edition - NL Fork;ProductVersion=4.8.0;Comments=Based on QuickPlay 4.7.6</VerInfo_Keys>
         <DCC_IntegerOverflowCheck>true</DCC_IntegerOverflowCheck>
         <SanitizedProjectName>QP</SanitizedProjectName>
         <DCC_UnitSearchPath>..\lib\FindFile;..\lib\GraphicEx;..\lib\JohnLib;..\lib\jwa\branches\2.3\Common;..\lib\jwa\branches\2.3\Win32API;..\lib\jwa;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
@@ -64,7 +67,7 @@
         <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
         <Icon_MainIcon>QP_Icon.ico</Icon_MainIcon>
         <Manifest_File>$(BDS)\bin\default_app.manifest</Manifest_File>
-        <VerInfo_Keys>CompanyName=;FileDescription=;FileVersion=1.0.0.0;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProductName=;ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
+        <VerInfo_Keys>CompanyName=;FileDescription=QuickPlay multi-emulator frontend (Restomod Edition - NL Fork);FileVersion=4.8.0.1;InternalName=qp.exe;LegalCopyright=John Scott, Tony Woode and contributors (BSD-3);LegalTrademarks=;OriginalFilename=qp.exe;ProductName=QuickPlay Restomod Edition - NL Fork;ProductVersion=4.8.0;Comments=Based on QuickPlay 4.7.6</VerInfo_Keys>
         <DCC_Namespace>Winapi;System.Win;Data.Win;Datasnap.Win;Web.Win;Soap.Win;Xml.Win;Bde;$(DCC_Namespace)</DCC_Namespace>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Base_Win64)'!=''">

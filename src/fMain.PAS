@@ -708,7 +708,15 @@ type
   end;
 
 const
+  //QPVer is the original QuickPlay version this fork is based on. It is also
+  //what the (disabled) online update check would compare against.
   QPVer = '4.7.6';
+  //what the user sees: title bar, task bar, about box. #$2013 is an en dash.
+  QPDisplayVer = '4.8.0 Restomod Edition ' + #$2013 + ' NL Fork';
+  QPDisplayName = 'QuickPlay ' + QPDisplayVer;
+  //the original project is no longer maintained, so don't check its website
+  //for updates (it would offer the older original version as an 'update').
+  QPUpdateCheck = False;
   DefaultFileName = 'ROMData.dat';
   LBreak = Chr(13) + Chr(10);
 
@@ -2958,6 +2966,8 @@ end;
 
 procedure TMainFrm.actCheckForUpdatesExecute(Sender: TObject);
 begin
+  if not QPUpdateCheck then
+    Exit;
   _ShowUpdateCheckErrors := True;
   TVersionCheckThread.Create(Self.Handle, QPVer);
 end;
@@ -4227,7 +4237,10 @@ joySetCapture(self.Handle, joystickid1, PollingFreq, true);
 
   Settings := TQPSettings.Create;
 
-  if Settings.CheckForUpdatesOnStart then
+  //hide 'Check for updates' while the update check is disabled
+  actCheckForUpdates.Visible := QPUpdateCheck;
+
+  if QPUpdateCheck and Settings.CheckForUpdatesOnStart then
   begin
     _ShowUpdateCheckErrors := False;
     TVersionCheckThread.Create(Self.Handle, QPVer);
@@ -4279,7 +4292,7 @@ joySetCapture(self.Handle, joystickid1, PollingFreq, true);
   AddToLog('All Objects Created Successfully');
   {$ENDIF}
 
-  MainFrm.Caption := MainFrm.Caption + ' ' + QPver;
+  MainFrm.Caption := QPDisplayName;
 
   //Build the favourites
   BuildFavMenu;

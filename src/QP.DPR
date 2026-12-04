@@ -77,7 +77,7 @@ uses
 
 begin
   Application.Initialize;
-  Application.Title := 'Quick Play - Home and Away Edition';
+  Application.Title := QPDisplayName;
   Application.CreateForm(TMainFrm, MainFrm);
   Application.Run;
 end.
