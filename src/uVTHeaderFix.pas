@@ -16,7 +16,7 @@ unit uVTHeaderFix;
 
 interface
 
-uses Windows, Messages, Controls, VirtualTrees, VirtualTrees.Types, VirtualTrees.Header;
+uses Windows, Messages, Classes, Controls, VirtualTrees, VirtualTrees.Types, VirtualTrees.Header;
 
 type
   TVirtualStringTree = class(VirtualTrees.TVirtualStringTree)
