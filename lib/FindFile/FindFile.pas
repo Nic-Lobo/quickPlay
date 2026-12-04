@@ -223,7 +223,7 @@ begin
 end;
 
 begin
-  if Directory[Length(Directory)]<>'\' then AppendStr(Directory,'\');
+  if Directory[Length(Directory)]<>'\' then Directory := Directory + '\';
   if Assigned(FOnNewPath) then FOnNewPath(Self,Directory,FAbort);
   if FAbort then Exit;
   if FSorted
@@ -248,7 +248,7 @@ begin
         then begin
 { V1.20: If sfName is a Directory then add a '\' }
           if (Fattr AND faDirectory) = faDirectory then
-             if sfName[Length(sfName)]<>'\' then AppendStr(sfName,'\');
+             if sfName[Length(sfName)]<>'\' then sfName := sfName + '\';
           if FSorted
           then strFiles.Add(Directory+sfName)
           else FFiles.Add(Directory+sfName);
@@ -284,7 +284,7 @@ var
 begin
   strDirs:=TStringList.Create;
   try
-    if Directory[Length(Directory)]<>'\' then AppendStr(Directory,'\');
+    if Directory[Length(Directory)]<>'\' then Directory := Directory + '\';
     strDirs.Clear;
     strDirs.Add(Directory);
     while strDirs.Count<>0 do
@@ -312,7 +312,7 @@ var
 begin
   Result:=True;
   InsAt:= 0 ;
-  if Directory[Length(Directory)]<>'\' then AppendStr(Directory,'\');
+  if Directory[Length(Directory)]<>'\' then Directory := Directory + '\';
   ix:=FindFirst(Directory+'*.*',faAnyFile,srchRec);
   while ix=0 do
   begin
