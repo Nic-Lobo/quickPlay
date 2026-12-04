@@ -370,7 +370,10 @@ begin
         FillChar(PosVal, SizeOf(PosVal), 0);
         PosVal.vt := VT_I8;
         PosVal.hVal := 0;
-        _Player.SetPosition(@MFP_POSITIONTYPE_100NS, @PosVal);
+        //MFP_POSITIONTYPE_100NS should be GUID_NULL; if the seek is refused,
+        //Stop also puts the position back to the start.
+        if Failed(_Player.SetPosition(@MFP_POSITIONTYPE_100NS, @PosVal)) then
+          _Player.Stop;
         if Showing then
           _Player.Play;
       end;
