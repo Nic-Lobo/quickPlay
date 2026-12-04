@@ -552,7 +552,7 @@ begin
 
   //the area went out of view (eg another tab or the window minimised): don't
   //leave a black box over something else.
-  if (_Guard <> nil) and not _Guard.Showing then
+  if (_Guard <> nil) and _Guard.HandleAllocated and not IsWindowVisible(_Guard.Handle) then
     ShowWindow(_Form.Handle, SW_HIDE);
 
   if Elapsed >= _Duration then
