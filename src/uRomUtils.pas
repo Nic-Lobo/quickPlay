@@ -16,7 +16,6 @@ implementation
 
 uses JCLFileUtils, uJUtilities, fMain, Dialogs, uQPConst;
 
-{$I Compilers.inc}
 
 { TRoms }
 

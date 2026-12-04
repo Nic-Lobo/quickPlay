@@ -58,7 +58,6 @@ type
 
 implementation
 
-{$I Compilers.inc}
 
 uses JCLStrings, JCLShell, 
      uQPConst, ujMiscResourceStrs, ujProcesses, uJFile, ujPowerSchemes,

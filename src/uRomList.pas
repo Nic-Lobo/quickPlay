@@ -61,7 +61,6 @@ Type
 
 implementation
 
-{$I Compilers.inc}
 
 uses Windows, StrUtils, FindFile,
      JclFileUtils, JCLStrings,

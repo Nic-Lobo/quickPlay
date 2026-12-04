@@ -242,7 +242,6 @@ uses Windows, JCLFileUtils, JCLStrings, fMain, uJFile, uRom,
      JclSysInfo, uJUtilities, uQPConst, uJCompression, uJVirtualTree,
      uQPCompObj, ujMiscResourceStrs;
 
-{$I Compilers.inc}
 
 {-----------------------------------------------------------------------------}
 

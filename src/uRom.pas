@@ -131,7 +131,6 @@ type
 
 implementation
 
-{$I Compilers.inc}
 
 uses fMain, Windows, Controls, JCLShell, JCLStrings, uIPSpatch, uJUtilities,
       uJFile, uEmu, FindFile, uEmuList, uQuery, uJCompression,

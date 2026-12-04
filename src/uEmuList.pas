@@ -41,7 +41,6 @@ implementation
 uses Windows, Controls, uQPConst, IniFiles, JCLStrings, uRomUtils, uRomList, uJFile,
   fEmuChanges, uEmuUtils;
 
-{$I Compilers.inc}
 
 {-----------------------------------------------------------------------------}
 { TQPEmuList }
