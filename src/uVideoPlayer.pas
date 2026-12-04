@@ -127,7 +127,7 @@ type
   private
     _Form : TJFadeForm;
     _Timer : TTimer;
-    _Guard : TControl;
+    _Guard : TWinControl;
     _Rect : TRect;
     _From, _To : Integer;
     _StartTick : Cardinal;
@@ -136,7 +136,7 @@ type
     procedure Tick(Sender : TObject);
     procedure SetAlpha(Value : Integer);
   public
-    constructor Create(Guard : TControl);
+    constructor Create(Guard : TWinControl);
     destructor Destroy; override;
     //covers ScreenRect and fades the black from FromAlpha to ToAlpha (0 = clear,
     //255 = black), then calls OnDone.  The window is left as it is at the end.
@@ -483,7 +483,7 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-constructor TJFadeOverlay.Create(Guard : TControl);
+constructor TJFadeOverlay.Create(Guard : TWinControl);
 begin
   inherited Create;
   _Guard := Guard;
