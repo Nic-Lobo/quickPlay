@@ -656,6 +656,8 @@ var
   AllPos: Boolean;
   tmpStream : TMemoryStream;
   Cfg : TJVTConfig;
+  nTargetPos : Integer;
+  SavedPos : array of Integer;
 begin
 
   with MainFrm do
@@ -816,8 +818,22 @@ begin
           AllPos := False;
 
       if AllPos then
+      begin
+        //Setting Position moves the other columns along, so setting them in
+        //column order scrambled the saved layout.  Instead place the columns
+        //from left to right: the one saved at position 0 first, then 1, ...
+        SetLength(SavedPos, Header.Columns.Count);
         For I := 0 to Header.Columns.Count-1 do
-           Header.Columns.Items[I].Position := Ini.ReadInteger('ColPos', IntToStr(i), 0);
+          SavedPos[I] := Ini.ReadInteger('ColPos', IntToStr(i), I);
+
+        For nTargetPos := 0 to Header.Columns.Count-1 do
+          For I := 0 to Header.Columns.Count-1 do
+            if SavedPos[I] = nTargetPos then
+            begin
+              Header.Columns.Items[I].Position := nTargetPos;
+              Break;
+            end;
+      end;
 
       //If Column Save is turned on then load the sizes from Ini
       if _bSaveCols then

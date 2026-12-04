@@ -635,6 +635,7 @@ type
     procedure InitSearchTree();
     Procedure InitToolTree();
     Function InitialiseDirectory(CurFol : TQPDir; Node : PVirtualNode) : Integer;
+    procedure PanContentResize(Sender: TObject);
     procedure PopmenuBuild();
     procedure PopmenuIPS();
     procedure RefreshAll();
@@ -1270,6 +1271,77 @@ begin
   else
     Result := 0;
   //end of code for initialising directory view.
+end;
+
+{-----------------------------------------------------------------------------}
+
+// When the window is made smaller the folder tree and media panel keep their
+// size, so the ROM list in the middle could shrink to nothing - and with it the
+// splitters, leaving no way to drag the panels back apart.  Shrink the media
+// panel (then the folder tree) so the ROM list always keeps a minimum size.
+procedure TMainFrm.PanContentResize(Sender: TObject);
+const
+  MIN_ROMLIST = 150;  //minimum width/height of the ROM list
+  MIN_PANEL = 40;     //never shrink the side panels below this
+var
+  Space, Missing, Shrink : Integer;
+begin
+  if (PanContent = nil) or (csDestroying in ComponentState) then
+    Exit;
+
+  //horizontal layouts: folder tree on the left, media panel on the right.
+  Space := PanContent.ClientWidth;
+  if PanDir.Visible and (PanDir.Align = alLeft) then
+    Dec(Space, PanDir.Width + SplitMain.Width);
+  if pgMediaPanel.Visible and (pgMediaPanel.Align = alRight) then
+    Dec(Space, pgMediaPanel.Width + SplitImage.Width);
+
+  Missing := MIN_ROMLIST - Space;
+  if Missing > 0 then
+  begin
+    if pgMediaPanel.Visible and (pgMediaPanel.Align = alRight) then
+    begin
+      Shrink := Min(Missing, pgMediaPanel.Width - MIN_PANEL);
+      if Shrink > 0 then
+      begin
+        pgMediaPanel.Width := pgMediaPanel.Width - Shrink;
+        Dec(Missing, Shrink);
+      end;
+    end;
+    if (Missing > 0) and PanDir.Visible and (PanDir.Align = alLeft) then
+    begin
+      Shrink := Min(Missing, PanDir.Width - MIN_PANEL);
+      if Shrink > 0 then
+        PanDir.Width := PanDir.Width - Shrink;
+    end;
+  end;
+
+  //vertical layouts: folder tree on top, media panel at the bottom.
+  Space := PanContent.ClientHeight;
+  if PanDir.Visible and (PanDir.Align = alTop) then
+    Dec(Space, PanDir.Height + SplitMain.Height);
+  if pgMediaPanel.Visible and (pgMediaPanel.Align = alBottom) then
+    Dec(Space, pgMediaPanel.Height + SplitImage.Height);
+
+  Missing := MIN_ROMLIST - Space;
+  if Missing > 0 then
+  begin
+    if pgMediaPanel.Visible and (pgMediaPanel.Align = alBottom) then
+    begin
+      Shrink := Min(Missing, pgMediaPanel.Height - MIN_PANEL);
+      if Shrink > 0 then
+      begin
+        pgMediaPanel.Height := pgMediaPanel.Height - Shrink;
+        Dec(Missing, Shrink);
+      end;
+    end;
+    if (Missing > 0) and PanDir.Visible and (PanDir.Align = alTop) then
+    begin
+      Shrink := Min(Missing, PanDir.Height - MIN_PANEL);
+      if Shrink > 0 then
+        PanDir.Height := PanDir.Height - Shrink;
+    end;
+  end;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -4184,6 +4256,9 @@ joySetCapture(self.Handle, joystickid1, PollingFreq, true);
   _MediaSearch.PageControl := pgMediaPanel;
   pgMediaPanel.OnChange := _MediaSearch.DoTabChange;
 
+  //keep the ROM list (and its splitters) reachable when the window gets smaller.
+  PanContent.OnResize := PanContentResize;
+
   //now set up our Virtual Treeviews with their 'sizeOfs'
   VTRoms.NodeDataSize := SizeOf(Pointer);
   VTDir.NodeDataSize := SizeOf(Pointer);
@@ -4281,6 +4356,9 @@ begin
     VTDir.focusedNode := VTDir.GetFirst;
 
     Settings.LoadLastROM;
+
+    //in case the saved layout leaves no room for the ROM list
+    PanContentResize(nil);
 
     if _MediaSearch.AutoMove then
     begin
