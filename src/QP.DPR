@@ -43,6 +43,7 @@ uses
   uQuery in 'uQuery.pas',
   uQPVTEditor in 'uQPVTEditor.pas',
   uVTHeaderFix in 'uVTHeaderFix.pas',
+  uXInputPad in 'uXInputPad.pas',
   uQPVTQueryEditor in 'uQPVTQueryEditor.pas',
   uQPConst in 'uQPConst.pas',
   fTools in 'fTools.pas' {FrmToolCfg},

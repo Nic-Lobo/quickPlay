@@ -175,6 +175,7 @@
         <DCCReference Include="uQuery.pas"/>
         <DCCReference Include="uQPVTEditor.pas"/>
         <DCCReference Include="uVTHeaderFix.pas"/>
+        <DCCReference Include="uXInputPad.pas"/>
         <DCCReference Include="uQPVTQueryEditor.pas"/>
         <DCCReference Include="uQPConst.pas"/>
         <DCCReference Include="fTools.pas">

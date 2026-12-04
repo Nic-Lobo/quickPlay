@@ -148,8 +148,11 @@ object PrefForm: TPrefForm
           Top = 138
           Width = 306
           Height = 21
-          Hint = 'When selected QuickPlay will allow joystick input for controls'
-          Caption = 'Joystick Support'
+          Hint = 
+            'Control QuickPlay with an Xbox/XInput game controller: stick/d-p' +
+            'ad navigate, A start, B back, LB/RB media tabs, LT/RT page, Y ga' +
+            'me info on/off'
+          Caption = 'Game Controller Support (XInput)'
           ParentShowHint = False
           ShowHint = True
           TabOrder = 7

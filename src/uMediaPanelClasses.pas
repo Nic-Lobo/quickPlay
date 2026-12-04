@@ -36,6 +36,7 @@ type
     _AutoMove : Boolean;
     _TimePerTab : Integer;
     _DefaultFolderImg : TJMediaFolderImg;
+    _ShowInfoText : Boolean; //show the info text below images (session only)
 
     procedure AddPanel(fclass : TFormClass; NewTag : Integer; Caption : String);
     procedure PopulateInfoText(Sys : TJMediaSystem; TabIndex : Integer; useTab : TTabSheet);
@@ -84,6 +85,7 @@ type
     Property TabCount : Integer read GetTabCount;
     Property TabNavigation : TJTabNavigationType read _TabNavigation write _TabNavigation;
     Property DefaultFolderImg : TJMediaFolderImg read _DefaultFolderImg write _DefaultFolderImg;
+    Property ShowInfoText : Boolean read _ShowInfoText write _ShowInfoText;
   end;
 
 implementation
@@ -98,6 +100,7 @@ begin
   inherited Create();
 
   _cfgDir := StorageDir;
+  _ShowInfoText := True;
   _SystemsFile := StorageDir + 'systems.dat';
   _SystemsCfg := StorageDir + 'MediaPanelCfg.ini';
 
@@ -705,7 +708,7 @@ begin
   InfoFont := nil;
   InfoText := TStringList.Create;
   try
-    if (MediaTab.InfoTab <> '') and (_CacheROM <> nil) then
+    if _ShowInfoText and (MediaTab.InfoTab <> '') and (_CacheROM <> nil) then
     begin
       InfoIndex := Sys.IndexOf(MediaTab.InfoTab);
       if (InfoIndex <> -1) and (InfoIndex <> TabIndex) then

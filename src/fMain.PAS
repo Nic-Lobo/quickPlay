@@ -70,16 +70,7 @@ uses Windows, Classes, SysUtils, Graphics, Controls, Forms,
      JvTrayIcon, JvDragDrop, JvAppInst, ToolWin,
      uQPDir, uRomList, uEmuList, uRom, uEmu, uJCompression, ujprocesses,
      uToolList, uMediaPanelClasses,uMediaTabClass, uQPMiscTypes, JvComponentBase,
-     fjWinFontForm, uVersionCheckThread, mmSystem, JvJoystick ;
-
-type
-  TMMJoyStick  = packed record
-    Msg:     Cardinal;  // The message ID
-    Buttons: Longint;   // The wParam
-    XPos:    word;      // The lParam
-    YPos:    word;
-    Result:  Longint;
-end;
+     fjWinFontForm, uVersionCheckThread, uXInputPad;
 
 type
 
@@ -671,9 +662,13 @@ type
     EmuList : TQPEmuList;
     ToolList : TQPToolList;
 
-    myjoy: tjoyinfo;
-    procedure MMJOY1BUTTONDOWN (var LocMessage: TMMJoyStick); message MM_JOY1BUTTONDOWN;
-    procedure MMJOY1MOVE       (var LocMessage: TMMJoyStick); message MM_JOY1MOVE;   // ButtonDown and Move are not shown, they just call ButtonUp
+    //game controller (XInput) and the 'show game info' toggle
+    _Pad : TXInputPad;
+    _MnuInfoText : TMenuItem;
+    procedure PadButton(Sender: TObject; Button: TPadButton);
+    procedure PadMediaTab(Delta : Integer);
+    procedure PadSendKey(Tree : TBaseVirtualTree; Key : Word);
+    procedure ToggleInfoText(Sender: TObject);
 
 
     Function GetROM(cNode : PVirtualNode) : TQPRom;
@@ -1969,155 +1964,129 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-procedure TMainFrm.MMJOY1MOVE (var LocMessage: TMMJoyStick);
-  var  Node: PVirtualNode;
-  var wnd : TVirtualStringTree;
+{-----------------------------------------------------------------------------}
+{ Game controller (XInput)                                                     }
+{-----------------------------------------------------------------------------}
+
+// sends a navigation key to one of the trees, as if it was pressed on the keyboard
+procedure TMainFrm.PadSendKey(Tree : TBaseVirtualTree; Key : Word);
 begin
-if GetForegroundWindow = self.Handle then
-begin
-  if Settings.Joy then
-    begin
-
-     //first we need to make sure we start in roms view, so if the mesage is 'all centred' and
-     //  we haven't navigaated anywhere else, that's where inout will act
-     // Why these values for movement? analog pads need accounting for (so 0 and 65535 won't work)
-     //   but analog and digital were giving distinct values for centred. So this marging seemed appropriate
-     if ((LocMessage.xpos > 30000)
-     and (LocMessage.xpos < 40000) ) //or (pgMediaPanel.Focused) then
-     and not pgMediaPanel.Focused
-     and not VTdir.Focused then
-     Begin
-       VTROMs.SetFocus;
-       wnd := VTROMs;
-     end
-
-     else if (LocMessage.xpos < 30000) //if its left
-     and VTRoms.Focused then
-     Begin
-        VTdir.SetFocus;
-        wnd := VTdir;
-     end
-
-     else if (LocMessage.xpos < 30000)
-     and pgMediaPanel.Focused then
-     Begin
-        VTROMs.SetFocus;
-        wnd := VTROMs;
-     end
-
-
-      else if (LocMessage.xpos > 40000)
-      and VTRoms.Focused then  //right
-      Begin
-        pgMediaPanel.SetFocus;
-      end
-
-      else if (LocMessage.xpos > 40000)
-      and VTDir.Focused then  //right
-      Begin
-        VTROMs.SetFocus;
-        wnd := VTROMs;
-      end;
-
-      if (LocMessage.ypos > 40000) and (VTROMs.Focused) then
-      begin
-        SendMessage(wnd.Handle,WM_KEYDOWN,VK_DOWN,0);
-        Node := VTROMs.GetFirstSelected();
-        wnd.ScrollIntoView(Node, true);
-      end
-
-      else if (LocMessage.ypos < 30000)  and (VTROMS.Focused) then
-      begin
-        SendMessage(wnd.Handle,WM_KEYDOWN,VK_UP,0);
-        Node := VTROMs.GetFirstSelected();
-        wnd.ScrollIntoView(Node, true);
-      end
-
-      else if (LocMessage.ypos > 40000) and (VTdir.Focused) then
-      begin
-        wnd := VTdir;
-        SendMessage(wnd.Handle,WM_KEYDOWN,VK_DOWN,0);
-        Node := VTdir.GetFirstSelected();
-        wnd.ScrollIntoView(Node, true);
-      end
-
-      else if (LocMessage.ypos < 30000)  and (VTdir.Focused) then
-      begin
-        wnd := VTdir;
-        SendMessage(wnd.Handle,WM_KEYDOWN,VK_UP,0);
-        Node := VTdir.GetFirstSelected();
-        wnd.ScrollIntoView(Node, true);
-      end
-
-    end
-  end;
+  if Tree = nil then
+    Exit;
+  Tree.Perform(WM_KEYDOWN, Key, 0);
+  if Tree.FocusedNode <> nil then
+    Tree.ScrollIntoView(Tree.FocusedNode, False);
 end;
 
-procedure TMainFrm.MMJOY1BUTTONDOWN (var LocMessage: TMMJoyStick);
-  var  Node: PVirtualNode;
-  var wnd : TVirtualStringTree;
+{-----------------------------------------------------------------------------}
 
+// moves to the previous (-1) or next (+1) media panel tab, wrapping around
+procedure TMainFrm.PadMediaTab(Delta : Integer);
+var
+  NewIndex : Integer;
+begin
+  if (not pgMediaPanel.Visible) or (pgMediaPanel.PageCount < 2) then
+    Exit;
+  NewIndex := (pgMediaPanel.ActivePageIndex + Delta + pgMediaPanel.PageCount) mod pgMediaPanel.PageCount;
+  pgMediaPanel.ActivePageIndex := NewIndex;
+  _MediaSearch.DoTabChange(pgMediaPanel);
+end;
+
+{-----------------------------------------------------------------------------}
+
+//  Steuerkreuz/linker Stick hoch/runter : blaettern (halten = wiederholen)
+//  links/rechts : zwischen Ordnerbaum, ROM-Liste und Media Panel wechseln
+//  A  : Spiel starten / Ordner auf- und zuklappen
+//  B  : zurueck (ROM-Liste -> Ordnerbaum, Ordner zuklappen, Media Panel -> ROM-Liste)
+//  LB/RB : Media-Panel-Tab zurueck/vor,  LT/RT : seitenweise blaettern
+//  Y  : Spielinfo unter den Bildern ein-/ausblenden
+procedure TMainFrm.PadButton(Sender: TObject; Button: TPadButton);
+var
+  Tree : TBaseVirtualTree;
+
+  procedure FocusIfPossible(Ctrl : TWinControl);
   begin
-    if GetForegroundWindow = self.Handle then
-    begin
-    if Settings.Joy then
+    if Ctrl.Visible and Ctrl.CanFocus then
+      Ctrl.SetFocus;
+  end;
+
+begin
+  if not Settings.Joy then
+    Exit;
+  //only when QuickPlay itself is in front (not a running game, not a dialog)
+  if (not Application.Active) or (Screen.ActiveForm <> Self) then
+    Exit;
+  if VTRoms.IsEditing then
+    Exit;
+
+  //make sure one of the three main areas has the focus
+  if not (VTRoms.Focused or VTDir.Focused or pgMediaPanel.Focused) then
+    FocusIfPossible(VTRoms);
+
+  if VTRoms.Focused then
+    Tree := VTRoms
+  else if VTDir.Focused then
+    Tree := VTDir
+  else
+    Tree := nil;
+
+  case Button of
+    pbUp   : PadSendKey(Tree, VK_UP);
+    pbDown : PadSendKey(Tree, VK_DOWN);
+    pbLT   : PadSendKey(Tree, VK_PRIOR);
+    pbRT   : PadSendKey(Tree, VK_NEXT);
+
+    pbLeft :
+      if VTRoms.Focused then
+        FocusIfPossible(VTDir)
+      else if pgMediaPanel.Focused then
+        FocusIfPossible(VTRoms);
+
+    pbRight :
+      if VTDir.Focused then
+        FocusIfPossible(VTRoms)
+      else if VTRoms.Focused then
+        FocusIfPossible(pgMediaPanel);
+
+    pbA :
+      if VTRoms.Focused then
       begin
-        if VTROMs.Focused  then
-        begin
-          if ((LocMessage.Buttons and joy_button2)=joy_button2) then
-          begin //expand
-            if VTROMs.Expanded [ VTROMs.GetFirstSelected() ] then
-            begin
-              VTROMs.Expanded [ VTROMs.GetFirstSelected() ] := false;
-            end
-          else
-          begin
-            VTROMs.Expanded [ VTROMs.GetFirstSelected() ] := true;
-          end;
-        end
-        else if ((LocMessage.Buttons and joy_button1)=joy_button1) then
-        begin //run
-          SendMessage(VTROMs.Handle,WM_KEYDOWN,VK_RETURN,0);
-        end
-      end;
-
-      if VTdir.Focused then
-      begin
-        if ((LocMessage.Buttons and joy_button1)=joy_button1) then
-        begin //expand
-          if VTDir.Expanded [ VTdir.GetFirstSelected() ] then
-          begin
-            VTdir.Expanded [ VTdir.GetFirstSelected() ] := false;
-          end
-        else
-        begin
-          VTdir.Expanded [ VTdir.GetFirstSelected() ] := true;
-        end;
+        if VTRoms.FocusedNode <> nil then
+          ActRunROM.Execute;
       end
-    end
+      else if VTDir.Focused and (VTDir.FocusedNode <> nil) then
+        VTDir.Expanded[VTDir.FocusedNode] := not VTDir.Expanded[VTDir.FocusedNode];
 
-    else if pgMediaPanel.Focused then
-    begin
-     if ((LocMessage.Buttons and joy_button1)=joy_button1) then
-     begin //expand
-       pgMediaPanel.SelectNextPage(True) ;
-     end;
+    pbB :
+      if VTRoms.Focused then
+        FocusIfPossible(VTDir)
+      else if VTDir.Focused then
+        PadSendKey(VTDir, VK_LEFT) //collapse, or go to the parent folder
+      else if pgMediaPanel.Focused then
+        FocusIfPossible(VTRoms);
 
-     //joy2 is going to go backwards through tabs, but there is no 'selectPreviousPage' type method
-     //  so deal with it manually including what happens when we go off the left side of array
-      if ((LocMessage.Buttons and joy_button2)=joy_button2) then
-     begin //expand
-       if pgMediaPanel.ActivePageIndex > 0  then
-         pgMediaPanel.ActivePage := pgMediaPanel.Pages[pgMediaPanel.ActivePageIndex-1]
-       else pgMediaPanel.ActivePage := pgMediaPanel.Pages[pgMediaPanel.PageCount-1]
-     end;
+    pbLB : PadMediaTab(-1);
+    pbRB : PadMediaTab(+1);
 
-      end
-
-
-    end
+    pbY  : ToggleInfoText(Self);
   end;
 end;
+
+{-----------------------------------------------------------------------------}
+
+// View menu / Ctrl+I / controller Y: show or hide the game info text below the
+// images.  Looking the text up in big dat files takes time, so switching it off
+// makes browsing faster.  Not saved: it is on again after a restart.
+procedure TMainFrm.ToggleInfoText(Sender: TObject);
+begin
+  _MediaSearch.ShowInfoText := not _MediaSearch.ShowInfoText;
+  if _MnuInfoText <> nil then
+    _MnuInfoText.Checked := _MediaSearch.ShowInfoText;
+  if pgMediaPanel.PageCount > 0 then
+    _MediaSearch.DoTabChange(pgMediaPanel);
+end;
+
+{-----------------------------------------------------------------------------}
 
 Function TMainFrm.JumpToROM(Dir, ROM : String; SType : TQPRefresh) : Boolean;
 var
@@ -3846,6 +3815,8 @@ begin
   try
 
     pref.ShowModal;
+    //'Joystick support' may have changed
+    _Pad.Enabled := Settings.Joy;
 
   finally
     FreeAndNil(pref);
@@ -4193,19 +4164,11 @@ end;
 
 procedure TMainFrm.FormCreate(Sender: TObject);
 
- var myJoyCaps: TJoyCaps;
-
- const PollingFreq=50;
-(*PollingFreq of 100 (rec'd by original poster) sets Joystick interface to
-  transmit messages every 100ms.*)
 
 begin
   //MemCheckLogFileName := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'memcheck.txt';
   //MemChk;
 
- joyGetDevCaps(joystickid1,@myJoyCaps, sizeof(myJoyCaps)); // for test
-joySetCapture(self.Handle, joystickid1, PollingFreq, true);
-  (*See const decl for function of Polling Freq*)
 
 
 //  if JoyCntrl.HasJoystick1 then  //  Joy1
@@ -4271,6 +4234,19 @@ joySetCapture(self.Handle, joystickid1, PollingFreq, true);
 
   //keep the ROM list (and its splitters) reachable when the window gets smaller.
   PanContent.OnResize := PanContentResize;
+
+  //View menu: show/hide the game info text below images (Ctrl+I)
+  _MnuInfoText := TMenuItem.Create(Self);
+  _MnuInfoText.Caption := 'Show &Game Info below Images';
+  _MnuInfoText.ShortCut := Menus.ShortCut(Ord('I'), [ssCtrl]);
+  _MnuInfoText.Checked := True;
+  _MnuInfoText.OnClick := ToggleInfoText;
+  View1.Add(_MnuInfoText);
+
+  //game controller support (XInput), switched on/off with 'Joystick support'
+  _Pad := TXInputPad.Create;
+  _Pad.OnButton := PadButton;
+  _Pad.Enabled := Settings.Joy;
 
   //now set up our Virtual Treeviews with their 'sizeOfs'
   VTRoms.NodeDataSize := SizeOf(Pointer);
@@ -4479,6 +4455,7 @@ begin
   FavList.Free;
   ToolList.Free;
   EmuList.Free;
+  FreeAndNil(_Pad);
   Settings.Free;
   SystemList.Free;
   FreeAndNil(SearchList);
