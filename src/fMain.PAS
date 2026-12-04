@@ -4715,7 +4715,7 @@ procedure TMainFrm.VTRomsHeaderClick(Sender: TVTHeader;  HitInfo: TVTHeaderHitIn
 begin
   if HitInfo.Button = mbLeft then
   begin
-    with Sender, Treeview do
+    with Sender, TBaseVirtualTree(Sender.Treeview) do // Header.Treeview is a TCustomControl in current VirtualTreeView
     begin
       if SortColumn > NoColumn then
         Columns[SortColumn].Options := Columns[SortColumn].Options + [coParentColor];

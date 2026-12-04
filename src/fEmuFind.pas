@@ -552,7 +552,7 @@ var temp : TColumnIndex;
 begin
 if HitInfo.Button = mbLeft then
   begin
-    with Sender, Treeview do
+    with Sender, TBaseVirtualTree(Sender.Treeview) do // Header.Treeview is a TCustomControl in current VirtualTreeView
     begin
     temp := SortColumn;
       if SortColumn > NoColumn then
