@@ -171,10 +171,10 @@ type
   TSevenZipEXTRACTINGINFO = record
     dwFileSize : DWORD;
     dwWriteSize : DWORD;
-    szSourceFileName : array[ 0..FNAME_MAX32 ] of char;
-    dummy1 : array[ 0..2 ] of char;
-    szDestFileName : array[ 0..FNAME_MAX32 ] of char;
-    dummy : array[ 0..2 ] of char;
+    szSourceFileName : array[ 0..FNAME_MAX32 ] of AnsiChar;
+    dummy1 : array[ 0..2 ] of AnsiChar;
+    szDestFileName : array[ 0..FNAME_MAX32 ] of AnsiChar;
+    dummy : array[ 0..2 ] of AnsiChar;
   end;
 
   TSevenZipEXTRACTINGINFOEX = record
@@ -185,8 +185,8 @@ type
     wRatio : WORD;
     wDate : WORD;
     wTime : WORD;
-    szAttribute : array[ 0..7 ] of char;
-    szMode : array[ 0..7 ] of char;
+    szAttribute : array[ 0..7 ] of AnsiChar;
+    szMode : array[ 0..7 ] of AnsiChar;
   end;
 
   TSevenZipINDIVIDUALINFO = record
@@ -198,13 +198,13 @@ type
     wRatio : WORD;
     wDate : WORD;
     wTime : WORD;
-    szFilename : array[ 0..FNAME_MAX32 ] of char;
-    dummy1 : array[ 0..2 ] of char;
-    szAttribute : array[ 0..7 ] of char;
-    szMode : array[ 0..7 ] of char;
+    szFilename : array[ 0..FNAME_MAX32 ] of AnsiChar;
+    dummy1 : array[ 0..2 ] of AnsiChar;
+    szAttribute : array[ 0..7 ] of AnsiChar;
+    szMode : array[ 0..7 ] of AnsiChar;
   end;
 
-  TSevenZipCommand = function (const hWnd: HWND; szCmdLine: PChar; szOutput: PChar; dwSize: DWORD): Integer; stdcall;
+  TSevenZipCommand = function (const hWnd: HWND; szCmdLine: PAnsiChar; szOutput: PAnsiChar; dwSize: DWORD): Integer; stdcall;
   TSevenZipGetVersion = function : WORD; stdcall;
   TSevenZipGetCursorMode = function : BOOL; stdcall;
   TSevenZipSetCursorMode = function( CursorMode : BOOL ) : BOOL; stdcall;
@@ -214,16 +214,16 @@ type
   TSevenZipSetBackgroundMode = function( BackgroundMode : BOOL ) : BOOL; stdcall;
   TSevenZipGetRunning = function : BOOL; stdcall;
 
-  TSevenZipConfigDialog = function( hwnd : HWND; szOptionBuffer : PChar; iMode : integer ) : BOOL; stdcall;
-  TSevenZipCheckArchive = function( szFilename : PChar; iMode : integer ) : BOOL; stdcall;
-  TSevenZipGetFileCount = function( szArcFile : PChar ) : integer; stdcall;
+  TSevenZipConfigDialog = function( hwnd : HWND; szOptionBuffer : PAnsiChar; iMode : integer ) : BOOL; stdcall;
+  TSevenZipCheckArchive = function( szFilename : PAnsiChar; iMode : integer ) : BOOL; stdcall;
+  TSevenZipGetFileCount = function( szArcFile : PAnsiChar ) : integer; stdcall;
   TSevenZipQueryFunctionList = function( iFunction : integer ) : BOOL; stdcall;
 
-  TSevenZipOpenArchive = function( hwnd : HWND; szFileName : PChar; dwMode : DWORD ) : HARC; stdcall;
+  TSevenZipOpenArchive = function( hwnd : HWND; szFileName : PAnsiChar; dwMode : DWORD ) : HARC; stdcall;
   TSevenZipCloseArchive = function( harc : HARC ) : integer; stdcall;
-  TSevenZipFindFirst = function( harc : HARC; szFilename : PChar; var lpSubInfo : TSevenZipINDIVIDUALINFO ) : integer; stdcall;
+  TSevenZipFindFirst = function( harc : HARC; szFilename : PAnsiChar; var lpSubInfo : TSevenZipINDIVIDUALINFO ) : integer; stdcall;
   TSevenZipFindNext = function( harc : HARC; var lpSubInfo : TSevenZipINDIVIDUALINFO ) : integer; stdcall;
-  TSevenZipGetArcFileName = function( harc : HARC; lpBuffer : pchar; nSize : integer ) : integer; stdcall;
+  TSevenZipGetArcFileName = function( harc : HARC; lpBuffer : PAnsiChar; nSize : integer ) : integer; stdcall;
   TSevenZipGetArcFileSize = function( harc : HARC ) : DWORD; stdcall;
   TSevenZipGetArcOriginalSize = function( harc : HARC ) : DWORD; stdcall;
   TSevenZipGetArcCompressedSize = function( harc : HARC ) : DWORD; stdcall;
@@ -232,7 +232,7 @@ type
   TSevenZipGetArcTime = function( harc : HARC ) : WORD; stdcall;
   TSevenZipGetArcOSType = function( harc : HARC ) : UINT; stdcall;
   TSevenZipIsSFXFile = function( harc : HARC ) : integer; stdcall;
-  TSevenZipGetFileName = function( harc : HARC ; lpBuffer : PChar; nsize : integer) : integer; stdcall;
+  TSevenZipGetFileName = function( harc : HARC ; lpBuffer : PAnsiChar; nsize : integer) : integer; stdcall;
   TSevenZipGetOriginalSize = function( harc : HARC ) : DWORD; stdcall;
   TSevenZipGetCompressedSize = function( harc : HARC ) : DWORD; stdcall;
   TSevenZipGetRatio = function( harc : HARC ) : WORD; stdcall;
@@ -241,7 +241,7 @@ type
   TSevenZipGetCRC = function( harc : HARC ) : DWORD; stdcall;
   TSevenZipGetAttribute = function( harc : HARC ) : integer; stdcall;
   TSevenZipGetOSType = function( harc : HARC ) : UINT; stdcall;
-  TSevenZipGetMethod = function( harc : HARC ; lpBuffer : PChar; nsize : integer) : integer; stdcall;
+  TSevenZipGetMethod = function( harc : HARC ; lpBuffer : PAnsiChar; nsize : integer) : integer; stdcall;
   TSevenZipGetWriteTime = function( harc : HARC ) : DWORD; stdcall;
   TSevenZipGetWriteTimeEx = function( harc : HARC; var lpftLastWriteTime : FILETIME ) : BOOL; stdcall;
   TSevenZipGetArcCreateTimeEx = function( harc : HARC; var lpftCreationTime : FILETIME ) : BOOL; stdcall;
@@ -262,7 +262,7 @@ type
   TSevenZipKillOwnerWindowEx = function( hwnd : HWND ) : BOOL; stdcall;
 
   TSevenZipGetSubVersion = function : WORD; stdcall;
-  TSevenZipGetArchiveType = function( szFileName : pchar ) : integer; stdcall;
+  TSevenZipGetArchiveType = function( szFileName : PAnsiChar ) : integer; stdcall;
   TSevenZipSetUnicodeMode = function( bUnicode : BOOL ) : BOOL; stdcall;
 
 {------------------------------------------------------------------------------}
@@ -289,7 +289,7 @@ function ExtrCallBack(hWnd : HWND; uMsg, nState : UINT; var ExInfo : TSevenZipEX
 begin
   Result := True;
   if (NState = 0) then
-    OutStrings.Add(ExInfo.exinfo.szDestFileName);
+    OutStrings.Add(String(AnsiString(PAnsiChar(@ExInfo.exinfo.szDestFileName[0]))));
 end;
 
 {------------------------------------------------------------------------------}
@@ -396,7 +396,7 @@ begin
     try
     
       Try
-      S7Result := FSevenZip( Application.Handle, PChar(s7cmd), PChar(s7ResultOutput), Length(s7ResultOutput));
+      S7Result := FSevenZip( Application.Handle, PAnsiChar(AnsiString(s7cmd)), PAnsiChar(AnsiString(s7ResultOutput)), Length(s7ResultOutput));
       if s7Result <> 0 then
         raise EJCompressException.Create(COMP_WRITE_ERROR + ' - ' + IntToStr(S7Result));
       Except
@@ -439,7 +439,7 @@ begin
     try
     
       Try
-      S7Result := FSevenZip( Application.Handle, PChar(s7cmd), PChar(s7ResultOutput), Length(s7ResultOutput));
+      S7Result := FSevenZip( Application.Handle, PAnsiChar(AnsiString(s7cmd)), PAnsiChar(AnsiString(s7ResultOutput)), Length(s7ResultOutput));
       if s7Result <> 0 then
         raise EJCompressException.Create(COMP_WRITE_ERROR + ' - ' + IntToStr(S7Result));
       Except
@@ -467,13 +467,13 @@ var
 begin
   //try to open the archive.
   DWMode := M_REGARDLESS_INIT_FILE + M_ERROR_MESSAGE_OFF;
-  Arc := FSevenZipOpenArchive(0, PAnsiChar(FileName), DwMode);
+  Arc := FSevenZipOpenArchive(0, PAnsiChar(AnsiString(FileName)), DwMode);
   try
     //begin collecting file listing.
-    if FSevenZipFindFirst(Arc, PChar('*.*'), Rec) = 0 then
+    if FSevenZipFindFirst(Arc, PAnsiChar('*.*'), Rec) = 0 then
     begin
       Repeat
-        Contents.Add(Rec.SzFileName);
+        Contents.Add(String(AnsiString(PAnsiChar(@Rec.SzFileName[0]))));
       until FSevenZipFindNext(Arc, Rec) <> 0;
     end;
   finally
@@ -597,6 +597,7 @@ Procedure TJSevenZip.UnCompressFile(input : TFileName; OutputDir : String; Opt_D
       var FilesUncompressed : TStringList; ExtractFilter : String = '*.*');
 var
   Cmd, tempStr, NewExtrDir, MyOutput : String;
+  MyOutputA : AnsiString;
   WindowResult : boolean;
   SevenZipResult, i : Integer;
 begin
@@ -662,7 +663,8 @@ begin
     MyOutput := Copy(NewExtrDir, 0, Length(NewExtrDir));
 
     //call the extract command!
-    SevenZipResult := FSevenZip(Application.Handle, PChar(Cmd), PChar(MyOutput), Length(MyOutput));
+    MyOutputA := AnsiString(MyOutput); //writable ANSI buffer for the dll
+    SevenZipResult := FSevenZip(Application.Handle, PAnsiChar(AnsiString(Cmd)), PAnsiChar(MyOutputA), Length(MyOutputA));
     if SevenZipResult <> 0 then
       raise EJCompressException.Create(Format('%s - The command sent to the DLL was:%s%s%s%s Press CTRL+C to copy this error to clipboard.', [ACE_UNKNOWN_ERROR, SEVENZIPLB, Cmd, SEVENZIPLB, SEVENZIPLB]));
 
@@ -693,9 +695,9 @@ var
   jHArc: HARC;
 begin
   try
-    if FSevenZipCheckArchive(PChar(input), CHECKARCHIVE_ALL) = True then
+    if FSevenZipCheckArchive(PAnsiChar(AnsiString(input)), CHECKARCHIVE_ALL) = True then
     begin
-      jHArc := FSevenZipOpenArchive(0, PAnsiChar(input), M_REGARDLESS_INIT_FILE + M_ERROR_MESSAGE_OFF);
+      jHArc := FSevenZipOpenArchive(0, PAnsiChar(AnsiString(input)), M_REGARDLESS_INIT_FILE + M_ERROR_MESSAGE_OFF);
       FSevenZipCloseArchive(jHArc);
       Result := (jHArc <> 0);
     end

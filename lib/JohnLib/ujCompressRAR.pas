@@ -97,8 +97,8 @@ const
 
 type
     RARHeaderData = record
-                    ArcName                            : array[1..260] of char;
-                    FileName                           : array[1..260] of char;
+                    ArcName                            : array[1..260] of AnsiChar;
+                    FileName                           : array[1..260] of AnsiChar;
                     Flags                              : Cardinal;
                     PackSize                           : Cardinal;
                     UnpSize                            : Cardinal;
@@ -108,15 +108,15 @@ type
                     UnpVer                             : Cardinal;
                     Method                             : Cardinal;
                     FileAttr                           : Cardinal;
-                    CmtBuf                             : PChar;
+                    CmtBuf                             : PAnsiChar;
                     CmtBufSize, CmtSize, CmtState      : Cardinal;
                   end;
 
   RAROpenArchiveData = record
-                         ArcName                       : PChar;
+                         ArcName                       : PAnsiChar;
                          OpenMode                      : Cardinal;
                          OpenResult                    : Cardinal;
-                         CmtBuf                        : PChar;
+                         CmtBuf                        : PAnsiChar;
                          CmtBufSize                    : Cardinal;
                          CmtSize                       : Cardinal;
                          CmtState                      : Cardinal;
@@ -124,11 +124,11 @@ type
 
   TComment = record
                Size : Integer;
-               Data : Array[1..rMaxCommentSize] of Char;
+               Data : Array[1..rMaxCommentSize] of AnsiChar;
              end;
   {EVENTS}
-  TChangeVolProcN     = function (Sender: TObject; ArcName : PChar; Mode : Integer) : Integer of object;
-  TProcessDataProcN   = function (Sender: TObject; Addr : PChar; BlockSize, Position : Integer) : Integer of object;
+  TChangeVolProcN     = function (Sender: TObject; ArcName : PAnsiChar; Mode : Integer) : Integer of object;
+  TProcessDataProcN   = function (Sender: TObject; Addr : PAnsiChar; BlockSize, Position : Integer) : Integer of object;
 
   TErrorProc          = procedure (Sender: TObject; Error : Integer) of object;
   TCommentProc        = procedure (Sender: TObject; Comment : TComment) of object;
@@ -139,16 +139,16 @@ type
   TFileTested         = procedure (Sender: TObject; eFile : RARHeaderData; Result : Boolean) of object;
   TReqPassword        = procedure (Sender: TObject; eFile : RARHeaderData; var Password : String) of object;
 
-  TChangeVolProc      = function (var ArcName : PChar; Mode : Integer) : Integer; cdecl;
-  TProcessDataProc    = function (Addr : PChar; Size : Integer) : Integer; cdecl;
+  TChangeVolProc      = function (var ArcName : PAnsiChar; Mode : Integer) : Integer; cdecl;
+  TProcessDataProc    = function (Addr : PAnsiChar; Size : Integer) : Integer; cdecl;
   
 type PTRAROpenArchive = function (var ArchiveData: RAROpenArchiveData) : THandle; stdcall;
      PTRARCloseArchive = function (hArcData : THandle) : Integer; stdcall;
      PTRARReadHeader = function (hArcData : THandle; var HeaderData : RARHeaderData) : Integer; stdcall;
-     PTRARProcessFile = function (hArcData : THandle; Operation : Integer; DestPath, DestName : PChar) : Integer; stdcall;
+     PTRARProcessFile = function (hArcData : THandle; Operation : Integer; DestPath, DestName : PAnsiChar) : Integer; stdcall;
      PTRARSetChangeVolProc = procedure (hArcData : THandle; CVP : TChangeVolProc); stdcall;
      PTRARSetProcessDataProc = procedure (hArcData : THandle; PDP : TProcessDataProc); stdcall;
-     PTRARSetPassword = procedure (hArcData : THandle; Password : PChar); stdcall;
+     PTRARSetPassword = procedure (hArcData : THandle; Password : PAnsiChar); stdcall;
 
 
 {-------------------------------------------------------------------------------}
@@ -233,12 +233,14 @@ var OpenArchiveData : RAROpenArchiveData;
     RHCode, PFCode  : Integer;
     HeaderData      : RARHeaderData;
     Comm            : TComment;
+    ArcNameA        : AnsiString; //unrar.dll (ANSI api) keeps the pointer while open
 begin
   Contents.Clear;
   if _CompressMode = cmNone then
     raise Exception.Create(COMP_FORMAT_UNSUPPORTED);
   xSelf:=Self;
-  OpenArchiveData.ArcName:=@FileName[1];
+  ArcNameA := AnsiString(FileName);
+  OpenArchiveData.ArcName:=PAnsiChar(ArcNameA);
   {!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!}
   OpenArchiveData.CmtBuf:=@Comm.Data[1];
   OpenArchiveData.CmtBufSize:=SizeOf(Comm.Data);
@@ -259,7 +261,7 @@ begin
     RHCode:=RARReadHeader(hArcData,HeaderData);
     while RHCode=0 do
     begin
-      Contents.Add(Trim(HeaderData.FileName));
+      Contents.Add(Trim(String(AnsiString(PAnsiChar(@HeaderData.FileName[1])))));
 
       PFCode:=RARProcessFile(hArcData,doSkip,NIL,NIL);
       if (PFCode<>0) then
@@ -349,6 +351,7 @@ var OpenArchiveData : RAROpenArchiveData;
     OverwriteSkip   : boolean;
     TempStr         : STring;
     ExtrBaseDir     : String;
+    ArcNameA, PasswordA, CurFileA : AnsiString; //unrar.dll is an ANSI api
 begin
 
   FilesUncompressed.Clear;
@@ -376,7 +379,8 @@ begin
     ExtrBaseDir := IncludeTrailingPathDelimiter(OutputDir);
     
   xSelf:=Self;
-  OpenArchiveData.ArcName:=@input[1];
+  ArcNameA := AnsiString(input);
+  OpenArchiveData.ArcName:=PAnsiChar(ArcNameA);
   {!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!}
   OpenArchiveData.CmtBuf:=@Comm.Data[1];
   OpenArchiveData.CmtBufSize:=SizeOf(Comm.Data);
@@ -422,12 +426,17 @@ begin
     begin
       if ((HeaderData.Flags and 4)=4) then
       begin
-        Password := InputBox('Enter Password', HeaderData.ArcName + ' is password protected, please enter a password', '');
-        if Password<>'' then RARSetPassword(hArcData,@Password[1]);
+        Password := InputBox('Enter Password', String(AnsiString(PAnsiChar(@HeaderData.ArcName[1]))) + ' is password protected, please enter a password', '');
+        if Password<>'' then
+        begin
+          PasswordA := AnsiString(Password);
+          RARSetPassword(hArcData, PAnsiChar(PasswordA));
+        end;
       end;
 
       //PFCode:=RARProcessFile(hArcData,doExtract,TDir,NiL);
-      PFCode:=RARProcessFile(hArcData,doExtract, nil, PChar(CurFile));
+      CurFileA := AnsiString(CurFile);
+      PFCode:=RARProcessFile(hArcData,doExtract, nil, PAnsiChar(CurFileA));
       FilesUncompressed.Add(CurFile);
       if (PFCode<>0) and (PFCode<>erECreate) and (PFCode<>erBadData) then
       begin
@@ -437,7 +446,8 @@ begin
     end
     else
     begin
-      PFCode:=RARProcessFile(hArcData,doSkip, nil, PChar(CurFile));
+      CurFileA := AnsiString(CurFile);
+      PFCode:=RARProcessFile(hArcData,doSkip, nil, PAnsiChar(CurFileA));
       if PFCode<>0 then
       begin
          RARCloseArchive(hArcData);
@@ -472,6 +482,7 @@ var OpenArchiveData : RAROpenArchiveData;
     Temp            : Integer;
     S               : String;
     Password        : String;
+    ArcNameA, PasswordA : AnsiString; //unrar.dll is an ANSI api
 begin
   if _CompressMode = cmNone then
     Raise Exception.Create(COMP_FORMAT_UNSUPPORTED);
@@ -480,7 +491,8 @@ begin
     
   Result:=True;
   xSelf:=Self;
-  OpenArchiveData.ArcName:=@input[1];
+  ArcNameA := AnsiString(input);
+  OpenArchiveData.ArcName:=PAnsiChar(ArcNameA);
   {!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!}
   OpenArchiveData.CmtBuf:=@Comm.Data[1];
   OpenArchiveData.CmtBufSize:=SizeOf(Comm.Data);
@@ -512,7 +524,10 @@ begin
     begin
       Password := InputBox(J_PASSWORD_TITLE, J_PASSWORD_TEXT, '');
       if Password<>'' then
-        RARSetPassword(hArcData,@Password[1]);
+      begin
+        PasswordA := AnsiString(Password);
+        RARSetPassword(hArcData, PAnsiChar(PasswordA));
+      end;
     end;
 
     PFCode:=RARProcessFile(hArcData,doTest,nil,niL);
