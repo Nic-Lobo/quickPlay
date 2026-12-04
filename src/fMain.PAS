@@ -1726,6 +1726,7 @@ begin
     //end the try-finally block and free the ini object.
     finally
       FreeAndNil(ini);
+      FreeAndNil(ini2);
     end;
   end;
 

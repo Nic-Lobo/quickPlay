@@ -65,9 +65,16 @@ uses Windows, FindFile,
 
 // type for saving font to stream
 type
+  // The config file format comes from the pre-Unicode (ANSI) QuickPlay, so the
+  // font is stored as an ANSI LOGFONT.  Keep writing it that way so old
+  // QuickPlay versions can still read the settings.
   FontRec = packed record
     Color: TColor;
-    LogFont: TLogFont;
+    LogFont: TLogFontA;
+  end;
+  FontRecW = packed record
+    Color: TColor;
+    LogFont: TLogFontW;
   end;
 
 {-----------------------------------------------------------------------------}
@@ -132,16 +139,20 @@ var
   Len : Integer;
   tmpStream : TMemoryStream;
   fRec : Fontrec;
+  fRecW : FontRecW;
+  AnsiCaption : AnsiString;
 begin
   // Load version 1 type streams.  The version information has already been
   // read so start streaming in data.
 
-  // _Caption
+  // _Caption: stored as ANSI bytes (Len = number of bytes)
+  _Caption := '';
   aStream.ReadBuffer(Len, SizeOf(Integer));
   if Len > 0 then
   begin
-    SetLength(_Caption, Len);
-    aStream.ReadBuffer(_Caption[1], Len);
+    SetLength(AnsiCaption, Len);
+    aStream.ReadBuffer(AnsiCaption[1], Len);
+    _Caption := String(AnsiCaption);
   end;
 
   aStream.ReadBuffer(_Enabled , SizeOf(Boolean));
@@ -161,7 +172,7 @@ begin
      // aStream.ReadBuffer(tmpStream, Len);
      tmpStream.CopyFrom(aStream, Len);
       tmpStream.Position := 0;
-      _Paths.LoadFromStream(tmpStream);
+      _Paths.LoadFromStream(tmpStream, TEncoding.ANSI);
     end;
   finally
     FReeAndNil(tmpStream);
@@ -174,8 +185,14 @@ begin
   if Len = SizeOf(fRec.LogFont) then
   begin
     aStream.ReadBuffer(fRec, SizeOf(fRec));
-    _TextOpt.Handle := CreateFontIndirect(fRec.LogFont);
+    _TextOpt.Handle := CreateFontIndirectA(fRec.LogFont);
     _TextOpt.Color := fRec.Color;
+  end
+  else if Len = SizeOf(fRecW.LogFont) then
+  begin
+    aStream.ReadBuffer(fRecW, SizeOf(fRecW));
+    _TextOpt.Handle := CreateFontIndirectW(fRecW.LogFont);
+    _TextOpt.Color := fRecW.Color;
   end;
 end;
 
@@ -187,16 +204,19 @@ var
   Version, Len, len2  : Integer;
   tmpStream : TMemoryStream;
   fRec : FontRec;
+  AnsiCaption : AnsiString;
 begin
   Version := 1;
   //save version information
   aStream.WriteBuffer(Version, SizeOf(Integer));
 
-  //now stream out all the settings.
-  Len := Length(_Caption);
+  //now stream out all the settings.  The caption is written as ANSI bytes,
+  //as the original (pre-Unicode) QuickPlay did.
+  AnsiCaption := AnsiString(_Caption);
+  Len := Length(AnsiCaption);
   aStream.WriteBuffer(Len, SizeOf(Integer));
   if Len > 0 then
-    aStream.WriteBuffer(_Caption[1], Len);
+    aStream.WriteBuffer(AnsiCaption[1], Len);
 
   aStream.WriteBuffer(_Enabled, SizeOf(Boolean));
   aStream.WriteBuffer(_MAMEUseParentForSearch, SizeOf(Boolean));
@@ -208,7 +228,7 @@ begin
   tmpStream := TMemoryStream.Create;
   try
 
-    _Paths.SaveToStream(tmpStream);
+    _Paths.SaveToStream(tmpStream, TEncoding.ANSI);
     tmpStream.Position := 0;
     Len := tmpStream.Size;
 
@@ -227,7 +247,7 @@ begin
 
   //now save the font.
   Len := SizeOf(fRec.LogFont);
-  if Windows.GetObject(_TextOpt.Handle, len, @fRec.LogFont) > 0 then
+  if Windows.GetObjectA(_TextOpt.Handle, len, @fRec.LogFont) > 0 then
   begin
     aStream.WriteBuffer(Len, SizeOf(Integer));
     fRec.Color := _TextOpt.Color;

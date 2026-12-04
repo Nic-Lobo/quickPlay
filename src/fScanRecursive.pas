@@ -396,6 +396,7 @@ var
 
   ForSys : String;
   FilterSave : TMemoryStream;
+  FilterA : AnsiString;
 begin
 
   //time to do all the hard work.
@@ -468,7 +469,9 @@ begin
             FilterSave := TMemoryStream.Create;
             try
               JCLStrings.StrReplace(FFilter, ';', #13#10, [rfIgnoreCase, rfReplaceAll]);
-              FilterSave.WriteBuffer(FFilter[1], Length(FFilter));
+              //stored as ANSI text, like the folder options dialog reads/writes it
+              FilterA := AnsiString(FFilter);
+              FilterSave.WriteBuffer(FilterA[1], Length(FilterA));
               FilterSave.Position := 0;
               Ini.WriteBinaryStream('Mirror', 'LstFilter', FilterSave);
               //Ini.WriteString('Mirror', 'LstFilter', '2A2E7A69700D0A');
