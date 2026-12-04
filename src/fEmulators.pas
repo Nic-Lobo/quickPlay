@@ -640,8 +640,8 @@ begin
     end;
 
     //the childcount is the amount of nodes we just added
-    ChildCount := Sender.ChildCount[Node];
-    CurSys.TotalEmus := Sender.ChildCount[Node];
+    ChildCount := Node.ChildCount;
+    CurSys.TotalEmus := Node.ChildCount;
 
     // finally sort node
     if ChildCount > 0 then
@@ -929,7 +929,7 @@ begin
       Sender.NodeHeight[ChildNode] := 20;
     end;
   end;
-  ChildCount := Sender.ChildCount[Node];
+  ChildCount := Node.ChildCount;
 end;
 
 {-----------------------------------------------------------------------------}

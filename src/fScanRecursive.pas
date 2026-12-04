@@ -181,7 +181,7 @@ begin
           end;
         end;
       until FindNext(SR) <> 0;
-      ChildCount := Sender.ChildCount[Node];
+      ChildCount := Node.ChildCount;
 
       // finally sort node
       if ChildCount > 0 then

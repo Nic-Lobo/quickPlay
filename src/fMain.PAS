@@ -1260,7 +1260,7 @@ begin
       //repeat until no more results are found.
       until FindNext(SR) <> 0;
       //the childcount is the number of nodes we have just added above.
-      Result := VTDir.ChildCount[Node];
+      Result := Node.ChildCount;
 
     finally
       //remember to free the memory of the file search.
@@ -4954,7 +4954,7 @@ begin
         for i := 0 to FileList.Count-1 do
           VTROMS.AddChild(Node);
       end;
-      ChildCount := VTROMS.ChildCount[Node];
+      ChildCount := Node.ChildCount;
 
     finally
       FreeAndNil(FileList);
@@ -5542,7 +5542,7 @@ begin
     end;
 
     //the childcount is the amount of nodes we just added
-    ChildCount := Sender.ChildCount[Node];
+    ChildCount := Node.ChildCount;
 
   finally
     //end the update cycle and refresh the tree.
