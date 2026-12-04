@@ -751,7 +751,7 @@ object FrmMediaPanelOptions: TFrmMediaPanelOptions
               end
             end
             object TabInfoConfig: TTabSheet
-              Caption = 'Info'
+              Caption = 'Game history dat file'
               object lblInfoTab: TLabel
                 Left = 10
                 Top = 10
