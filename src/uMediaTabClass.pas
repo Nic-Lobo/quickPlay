@@ -17,6 +17,9 @@ type
     _SearchInROMPath : Boolean;
     _MAMEUseParentForSearch : Boolean;
     _InfoTab : String; //caption of a text tab whose text is shown below the images ('' = off)
+    _VideoPaths : TStringList; //folders searched for a video of the game (image tabs only)
+    _VideoDelay : Integer;     //seconds the screenshot is shown before the video starts
+    _VideoSound : Boolean;     //play the video with sound (default: muted)
 
     _ThumbOpt : TJTabThumbNailOpt;
     _ImagesOpt : TJTabImagesOpt;
@@ -35,6 +38,8 @@ type
     procedure GetDatText(DatType : String; Lines : TStrings; ROMObj : TQPROM; SettingsPath : String);
     Function GetInfoText(Lines : TStrings; ROMObj : TQPROM; SettingsPath : String) : Boolean;
     Procedure SearchForFiles(withROM : TQPROM);
+    Function GetSearchFilter(withROM : TQPROM) : String;
+    Function FindVideo(withROM : TQPROM) : String;
 
 
     procedure LoadFromStream(aStream : TStream);
@@ -44,6 +49,9 @@ type
     Property Enabled : Boolean read _Enabled write _Enabled;
     Property FilesFound : TStringList read _Found write _Found;
     Property InfoTab : String read _InfoTab write _InfoTab;
+    Property VideoPaths : TStringList read _VideoPaths write _VideoPaths;
+    Property VideoDelay : Integer read _VideoDelay write _VideoDelay;
+    Property VideoSound : Boolean read _VideoSound write _VideoSound;
     Property MAMEuseParentForSearch : Boolean read _MAMEUseParentForSearch write _MAMEUseParentForSearch;
     Property Paths : TStringList read _Paths write _Paths;
     Property SearchInROMPath : Boolean read _SearchInROMPath write _SearchInROMPath;
@@ -61,7 +69,7 @@ implementation
 uses Windows, FindFile,
      JCLStrings,
      ftabImageViewer, ftabTextOnly, ftabThumbBrowser,
-     uJFile, uJImages, uQPCompObj;
+     uJFile, uJImages, uQPCompObj, uVideoPlayer;
 
 // type for saving font to stream
 type
@@ -87,6 +95,9 @@ begin
   _Paths := TStringList.Create;
   _Found := TStringList.Create;
   _TextOpt := TFont.Create;
+  _VideoPaths := TStringList.Create;
+  _VideoDelay := 3;
+  _VideoSound := False;
 
   //create sensible default values where appropriate.
   _Enabled := False;
@@ -112,6 +123,7 @@ begin
   FreeAndNil(_Paths);
   FreeAndNil(_Found);
   FreeAndNil(_TextOpt);
+  FreeAndNil(_VideoPaths);
   inherited Destroy();
 end;
 
@@ -370,6 +382,8 @@ begin
           _Found.Delete(i);
 
        TTabImageViewer(useTab.Controls[0]).LoadImages(_Found, _ImagesOpt);
+       //a video of the game (if there is one) replaces the screenshot after a few seconds.
+       TTabImageViewer(useTab.Controls[0]).SetVideo(FindVideo(ROMObj), _VideoDelay, _VideoSound);
     end;
     //these also need adding to the panel un uMediaPanelClasses
     jtabMameInfo :  MameDatLookup('mameinfo', useTab, ROMObj, SettingsPath);
@@ -404,23 +418,7 @@ begin
   FindObj := ThhFindFile.Create(nil);
   try
     FindObj.Recurse := False;
-
-    If withROM.MAMEname <> '' then
-    begin
-      if (_MAMEUseParentForSearch) and (withROM.ParentName <> '') then
-        FindObj.Filter := withROM.ParentName
-      else
-        FindObj.Filter := withROM.MAMEname;
-    end
-    else
-      FindObj.Filter := withROM.FileNameNoExt;
-
-    Case _SearchType of
-      jstExactMatch: FindObj.Filter := FindObj.Filter+'.*';
-      jstStartsWith: FindObj.Filter := FindObj.Filter+'*.*';
-      jstInString: FindObj.Filter := '*' + FindObj.Filter + '*.*';
-      jstAllFilesInDir : FindObj.Filter := '*.*';
-    end;
+    FindObj.Filter := GetSearchFilter(withROM);
 
     zContents := TStringList.Create;
     try
@@ -469,6 +467,65 @@ begin
 
   finally
     FreeAndNil(FindObj);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// the file mask (eg 'sf2.*') this tab searches its folders with for the ROM.
+Function TJMediaTab.GetSearchFilter(withROM : TQPROM) : String;
+begin
+  If withROM.MAMEname <> '' then
+  begin
+    if (_MAMEUseParentForSearch) and (withROM.ParentName <> '') then
+      Result := withROM.ParentName
+    else
+      Result := withROM.MAMEname;
+  end
+  else
+    Result := withROM.FileNameNoExt;
+
+  Case _SearchType of
+    jstExactMatch: Result := Result+'.*';
+    jstStartsWith: Result := Result+'*.*';
+    jstInString: Result := '*' + Result + '*.*';
+    jstAllFilesInDir : Result := '*.*';
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// returns the first video file for the ROM found in the tab's video folders,
+// or '' if there is none.  Same name matching as the images (eg sf2.mp4).
+Function TJMediaTab.FindVideo(withROM : TQPROM) : String;
+var
+  i : Integer;
+  Filter, Dir : String;
+  SR : TSearchRec;
+begin
+  Result := '';
+  if (withROM = nil) or (_VideoPaths.Count = 0) then
+    Exit;
+
+  Filter := GetSearchFilter(withROM);
+  for i := 0 to _VideoPaths.Count-1 do
+  begin
+    Dir := IncludeTrailingPathDelimiter(Trim(_VideoPaths[i]));
+    if (Dir = '\') or not DirectoryExists(Dir) then
+      Continue;
+
+    if SysUtils.FindFirst(Dir + Filter, faAnyFile, SR) = 0 then
+    try
+      repeat
+        if ((SR.Attr and faDirectory) = 0) and uVideoPlayer.IsVideoFile(SR.Name) then
+        begin
+          Result := Dir + SR.Name;
+          Exit;
+        end;
+      until SysUtils.FindNext(SR) <> 0;
+    finally
+      SysUtils.FindClose(SR);
+    end;
   end;
 end;
 

@@ -4,9 +4,16 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms,
-  Dialogs, ExtCtrls, uMediaMiscTypes, GraphicEx, StdCtrls, fJWinFontForm, axctrls {,JvGif};  //enabling .gif in GrapghicEX's GraphicConfiguration.inc instead of using VTV's Gif support makes gifs work again....
+  Dialogs, ExtCtrls, uMediaMiscTypes, GraphicEx, StdCtrls, fJWinFontForm, uVideoPlayer, axctrls {,JvGif};  //enabling .gif in GrapghicEX's GraphicConfiguration.inc instead of using VTV's Gif support makes gifs work again....
 
 type
+  //where the change from screenshot to video is
+  TJVideoPhase = (vphNone,      //no video, or waiting for the delay
+                  vphFadeOut,   //screenshot is darkened
+                  vphStarting,  //black, the video is being opened
+                  vphFadeIn,    //video comes up from black
+                  vphPlaying);
+
   TtabImageViewer = class(TJWinFontForm)
     imgViewer: TImage;
     PanImgControls: TPanel;
@@ -25,11 +32,28 @@ type
   private
     { Private declarations }
     _CurrentIndex : Integer;
+    //video shown instead of the screenshot after a delay
+    _Video : TJVideoPanel;
+    _VideoTimer : TTimer;
+    _VideoFile : String;
+    _VideoSound : Boolean;
+    _SlideShowWasOn : Boolean;
+    _CountCaption : String;
+    _Phase : TJVideoPhase;
+    _Fade : TJFadeOverlay;
     procedure ChangePicture(Index : Integer);
+    function VideoScreenRect() : TRect;
+    procedure VideoTimerTimer(Sender : TObject);
+    procedure VideoFailed(Sender : TObject);
+    procedure VideoStarted(Sender : TObject);
+    procedure FadeOutDone(Sender : TObject);
+    procedure FadeInDone(Sender : TObject);
   public
     { Public declarations }
     ImageList : TStringList;
     procedure LoadImages(inFiles : TStrings; Opt : TJTabImagesOpt);
+    procedure SetVideo(const FileName : String; DelaySeconds : Integer; Sound : Boolean);
+    procedure StopVideo();
     procedure ShowInfoText(inText : TStrings; useFont : TFont);
     procedure HideInfoText();
   end;
@@ -107,6 +131,10 @@ end;
 
 procedure TtabImageViewer.LoadImages(inFiles : TStrings; Opt : TJTabImagesOpt);
 begin
+  //a new game: stop the video of the last one, SetVideo starts a new one.
+  StopVideo;
+  _VideoFile := '';
+
   ImageList.Clear;
   ImageList.Assign(inFiles);
 
@@ -185,6 +213,21 @@ end;
 procedure TtabImageViewer.FormCreate(Sender: TObject);
 begin
   ImageList := TStringList.Create;
+
+  _Video := TJVideoPanel.Create(Self);
+  _Video.Visible := False;
+  _Video.Align := alClient;
+  _Video.Parent := PanImageArea;
+  _Video.OnFailed := VideoFailed;
+  _Video.OnStarted := VideoStarted;
+  _Fade := TJFadeOverlay.Create(PanImageArea);
+  _Phase := vphNone;
+  _Video.OnClick := ImgNextClick; //a click on the video goes back to the screenshots
+
+  _VideoTimer := TTimer.Create(Self);
+  _VideoTimer.Enabled := False;
+  _VideoTimer.OnTimer := VideoTimerTimer;
+
   ImgBack.Picture.LoadFromFile(MainFrm.Settings.Paths.AppDir + 'back.jpg');
   ImgNext.Picture.LoadFromFile(MainFrm.Settings.Paths.AppDir + 'next.jpg');
 end;
@@ -193,6 +236,11 @@ end;
 
 procedure TtabImageViewer.FormDestroy(Sender: TObject);
 begin
+  if _VideoTimer <> nil then
+    _VideoTimer.Enabled := False;
+  if _Video <> nil then
+    _Video.StopVideo;
+  FreeAndNil(_Fade);
   FreeAndNil(ImageList);
 end;
 
@@ -218,6 +266,14 @@ end;
 
 procedure TtabImageViewer.ImgNextClick(Sender: TObject);
 begin
+  //the user wants to see the screenshots: no video (any more) for this game.
+  _VideoTimer.Enabled := False;
+  if _Phase <> vphNone then
+  begin
+    StopVideo;
+    Exit;
+  end;
+
   if ImageList.Count > 1 then
   begin
     TimerImgs.Enabled := False;
@@ -235,6 +291,14 @@ end;
 
 procedure TtabImageViewer.ImgBackClick(Sender: TObject);
 begin
+  //the user wants to see the screenshots: no video (any more) for this game.
+  _VideoTimer.Enabled := False;
+  if _Phase <> vphNone then
+  begin
+    StopVideo;
+    Exit;
+  end;
+
     if ImageList.Count > 1 then
   begin
     TimerImgs.Enabled := False;
@@ -245,6 +309,156 @@ begin
       _CurrentIndex := _CurrentIndex -1;
 
     ChangePicture(_CurrentIndex);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// shows FileName (a video of the game) in place of the screenshot once the
+// screenshot has been shown for DelaySeconds.  FileName = '' means no video.
+procedure TtabImageViewer.SetVideo(const FileName : String; DelaySeconds : Integer; Sound : Boolean);
+begin
+  StopVideo;
+  _VideoFile := FileName;
+  _VideoSound := Sound;
+  if (_VideoFile = '') or not VideoPlaybackAvailable then
+    Exit;
+
+  if DelaySeconds < 0 then
+    DelaySeconds := 0;
+  _VideoTimer.Interval := DelaySeconds * 1000 + 50;
+  _VideoTimer.Enabled := True;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// the part of the screen where the image (and the video) is shown.
+function TtabImageViewer.VideoScreenRect() : TRect;
+var
+  Area : TControl;
+  TopLeft : TPoint;
+begin
+  if _Video.Visible then
+    Area := _Video
+  else
+    Area := imgViewer;
+  TopLeft := PanImageArea.ClientToScreen(Point(Area.Left, Area.Top));
+  Result := Rect(TopLeft.X, TopLeft.Y, TopLeft.X + Area.Width, TopLeft.Y + Area.Height);
+end;
+
+{-----------------------------------------------------------------------------}
+
+// the delay is over (step 1): darken the screenshot.  While the video is being
+// opened the timer is used as a time limit instead.
+procedure TtabImageViewer.VideoTimerTimer(Sender : TObject);
+begin
+  if _Phase = vphStarting then
+  begin
+    //the video didn't start in time.
+    VideoFailed(nil);
+    Exit;
+  end;
+
+  //wait until this tab is actually on screen.
+  if not PanImageArea.Showing then
+    Exit;
+
+  _VideoTimer.Enabled := False;
+  if (_VideoFile = '') or (_Phase <> vphNone) then
+    Exit;
+
+  //the slideshow pauses during the video.
+  _SlideShowWasOn := TimerImgs.Enabled;
+  TimerImgs.Enabled := False;
+
+  _Phase := vphFadeOut;
+  _Fade.Fade(VideoScreenRect, 0, 255, 600, FadeOutDone);
+end;
+
+{-----------------------------------------------------------------------------}
+
+// step 2: the screenshot is black, put the video behind the black and open it.
+procedure TtabImageViewer.FadeOutDone(Sender : TObject);
+begin
+  if _Phase <> vphFadeOut then
+    Exit;
+
+  if not PanImageArea.Showing then
+  begin
+    StopVideo;
+    Exit;
+  end;
+
+  _Phase := vphStarting;
+  _CountCaption := lblImageCount.Caption;
+  lblImageCount.Caption := 'Video';
+  imgViewer.Visible := False;
+  _Video.Visible := True;
+
+  if not _Video.PlayVideo(_VideoFile, _VideoSound) then
+  begin
+    VideoFailed(nil);
+    Exit;
+  end;
+
+  //time limit for opening the file.
+  _VideoTimer.Interval := 5000;
+  _VideoTimer.Enabled := True;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// step 3: the video runs, bring it up from black.
+procedure TtabImageViewer.VideoStarted(Sender : TObject);
+begin
+  if _Phase <> vphStarting then
+    Exit;
+  _VideoTimer.Enabled := False;
+  _Phase := vphFadeIn;
+  _Fade.Fade(VideoScreenRect, 255, 0, 900, FadeInDone);
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TtabImageViewer.FadeInDone(Sender : TObject);
+begin
+  _Fade.Hide;
+  if _Phase = vphFadeIn then
+    _Phase := vphPlaying;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// the video can't be played (eg unsupported format): bring the screenshot back.
+procedure TtabImageViewer.VideoFailed(Sender : TObject);
+var
+  WasDark : Boolean;
+begin
+  WasDark := _Phase in [vphFadeOut, vphStarting];
+  _VideoFile := '';
+  StopVideo;
+  //the screen was (getting) black: let the screenshot come up again.
+  if WasDark and PanImageArea.Showing then
+    _Fade.Fade(VideoScreenRect, 255, 0, 400, FadeInDone);
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TtabImageViewer.StopVideo();
+begin
+  _VideoTimer.Enabled := False;
+  _Fade.Hide;
+  _Video.StopVideo;
+  if _Phase <> vphNone then
+  begin
+    if _Video.Visible then
+    begin
+      _Video.Visible := False;
+      imgViewer.Visible := True;
+      lblImageCount.Caption := _CountCaption;
+    end;
+    TimerImgs.Enabled := _SlideShowWasOn;
+    _Phase := vphNone;
   end;
 end;
 

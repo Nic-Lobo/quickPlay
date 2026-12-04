@@ -45,6 +45,52 @@ implementation
 uses JCLStrings;
 
 {-----------------------------------------------------------------------------}
+
+// Video settings of a tab live in the system's -CFG section as
+// VideoPaths<n>, VideoDelay<n> and VideoSound<n>, like the InfoTab<n> keys, so
+// the binary tab stream format is unchanged.
+procedure LoadVideoSettings(Ini : TMemIniFile; const cfgSection, TabKey : String; aTab : TJMediaTab);
+var
+  tmpList : TStringList;
+  i : Integer;
+begin
+  aTab.VideoPaths.Clear;
+  tmpList := TStringList.Create;
+  try
+    tmpList.Delimiter := '|';
+    tmpList.StrictDelimiter := True;
+    tmpList.DelimitedText := Ini.ReadString(cfgSection, 'VideoPaths' + TabKey, '');
+    for i := 0 to tmpList.Count-1 do
+      if Trim(tmpList[i]) <> '' then
+        aTab.VideoPaths.Add(Trim(tmpList[i]));
+  finally
+    FreeAndNil(tmpList);
+  end;
+  aTab.VideoDelay := Ini.ReadInteger(cfgSection, 'VideoDelay' + TabKey, 3);
+  aTab.VideoSound := Ini.ReadBool(cfgSection, 'VideoSound' + TabKey, False);
+end;
+
+procedure SaveVideoSettings(Ini : TMemIniFile; const cfgSection, TabKey : String; aTab : TJMediaTab);
+var
+  i : Integer;
+  Joined : String;
+begin
+  if aTab.VideoPaths.Count = 0 then
+    Exit;
+  //'|' can't be part of a Windows path, so it's a safe separator.
+  Joined := '';
+  for i := 0 to aTab.VideoPaths.Count-1 do
+  begin
+    if i > 0 then
+      Joined := Joined + '|';
+    Joined := Joined + aTab.VideoPaths[i];
+  end;
+  Ini.WriteString(cfgSection, 'VideoPaths' + TabKey, Joined);
+  Ini.WriteInteger(cfgSection, 'VideoDelay' + TabKey, aTab.VideoDelay);
+  Ini.WriteBool(cfgSection, 'VideoSound' + TabKey, aTab.VideoSound);
+end;
+
+{-----------------------------------------------------------------------------}
 { TJMediaSystem }
 {-----------------------------------------------------------------------------}
 
@@ -181,6 +227,8 @@ begin
           //which text tab to show below the images. Kept outside of the tab's binary
           //stream so older config files and older QuickPlay versions are unaffected.
           TJMediaTab(_Tabs[NewIndex]).InfoTab := Ini.ReadString(cfgSection, 'InfoTab' + tmpNames[i], '');
+          //video settings are stored the same way (folders separated by '|').
+          LoadVideoSettings(Ini, cfgSection, tmpNames[i], TJMediaTab(_Tabs[NewIndex]));
           tmpStream.Clear;
         end;
 
@@ -228,12 +276,12 @@ begin
   if Ini.SectionExists(tabSection) then
     Ini.EraseSection(tabSection);
 
-  //remove old 'InfoTab' keys, the tabs may have been reordered or deleted.
+  //remove old 'InfoTab' and 'Video' keys, the tabs may have been reordered or deleted.
   keyNames := TStringList.Create;
   try
     Ini.ReadSection(cfgSection, keyNames);
     for i := 0 to keyNames.Count-1 do
-      if Pos('InfoTab', keyNames[i]) = 1 then
+      if (Pos('InfoTab', keyNames[i]) = 1) or (Pos('Video', keyNames[i]) = 1) then
         Ini.DeleteKey(cfgSection, keyNames[i]);
   finally
     FreeAndNil(keyNames);
@@ -247,6 +295,7 @@ begin
       TJMediaTab(_Tabs[i]).SaveToStream(tmpStream);
       if TJMediaTab(_Tabs[i]).InfoTab <> '' then
         Ini.WriteString(cfgSection, 'InfoTab' + IntToStr(i), TJMediaTab(_Tabs[i]).InfoTab);
+      SaveVideoSettings(Ini, cfgSection, IntToStr(i), TJMediaTab(_Tabs[i]));
       tmpStream.Position := 0;
       Ini.WriteBinaryStream(tabSection, IntToStr(i), tmpStream);
       tmpStream.Clear;

@@ -782,6 +782,83 @@ object FrmMediaPanelOptions: TFrmMediaPanelOptions
                 TabOrder = 0
               end
             end
+            object TabVideoConfig: TTabSheet
+              Caption = 'Video'
+              object lblVideoPaths: TLabel
+                Left = 10
+                Top = 6
+                Width = 470
+                Height = 17
+                AutoSize = False
+                Caption = 'Show a video from these folders in place of the image:'
+              end
+              object lblVideoDelay: TLabel
+                Left = 10
+                Top = 108
+                Width = 66
+                Height = 17
+                Caption = 'Start after'
+              end
+              object lblVideoSeconds: TLabel
+                Left = 146
+                Top = 108
+                Width = 52
+                Height = 17
+                Caption = 'Seconds'
+              end
+              object lblVideoHint: TLabel
+                Left = 10
+                Top = 134
+                Width = 478
+                Height = 20
+                AutoSize = False
+                Caption = 'File name like the images, eg sf2.mp4.  MP4, WMV, AVI, MKV, MOV.'
+              end
+              object LstVideoPaths: TListBox
+                Left = 10
+                Top = 26
+                Width = 380
+                Height = 72
+                ItemHeight = 17
+                TabOrder = 0
+              end
+              object BtnAddVideoDir: TButton
+                Left = 398
+                Top = 26
+                Width = 90
+                Height = 30
+                Caption = 'Add...'
+                TabOrder = 1
+                OnClick = BtnAddVideoDirClick
+              end
+              object BtnDelVideoDir: TButton
+                Left = 398
+                Top = 64
+                Width = 90
+                Height = 30
+                Caption = 'Remove'
+                TabOrder = 2
+                OnClick = BtnDelVideoDirClick
+              end
+              object TxtVideoDelay: TSpinEdit
+                Left = 86
+                Top = 103
+                Width = 53
+                Height = 27
+                MaxValue = 60
+                MinValue = 0
+                TabOrder = 3
+                Value = 3
+              end
+              object ChkVideoSound: TCheckBox
+                Left = 230
+                Top = 105
+                Width = 250
+                Height = 23
+                Caption = 'Play with sound'
+                TabOrder = 4
+              end
+            end
           end
           object GrpPaths: TGroupBox
             Left = 11

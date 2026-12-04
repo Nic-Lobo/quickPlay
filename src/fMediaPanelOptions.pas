@@ -77,6 +77,16 @@ type
     lblInfoTab: TLabel;
     lblInfoHint: TLabel;
     CmbInfoTab: TComboBox;
+    TabVideoConfig: TTabSheet;
+    lblVideoPaths: TLabel;
+    lblVideoDelay: TLabel;
+    lblVideoSeconds: TLabel;
+    lblVideoHint: TLabel;
+    LstVideoPaths: TListBox;
+    BtnAddVideoDir: TButton;
+    BtnDelVideoDir: TButton;
+    TxtVideoDelay: TSpinEdit;
+    ChkVideoSound: TCheckBox;
     procedure BtnAddCompressClick(Sender: TObject);
     procedure VTTabsCompareNodes(Sender: TBaseVirtualTree; Node1,
       Node2: PVirtualNode; Column: TColumnIndex; var Result: Integer);
@@ -95,6 +105,8 @@ type
     procedure btnDeleteDefaultTabClick(Sender: TObject);
     procedure BtnDelMediaClick(Sender: TObject);
     procedure BtnAddDirClick(Sender: TObject);
+    procedure BtnAddVideoDirClick(Sender: TObject);
+    procedure BtnDelVideoDirClick(Sender: TObject);
     procedure VTTabsFocusChanging(Sender: TBaseVirtualTree; OldNode,
       NewNode: PVirtualNode; OldColumn, NewColumn: TColumnIndex;
       var Allowed: Boolean);
@@ -240,6 +252,10 @@ begin
 
       LoadInfoTabChoices(MediaTab.Caption, '');
 
+      LstVideoPaths.Clear;
+      TxtVideoDelay.Value := 3;
+      ChkVideoSound.Checked := False;
+
       updateTextFont(MediaTab.TextOpt);
     end;
   end
@@ -280,6 +296,11 @@ begin
       ChkShowControlBar.Checked := MediaTab.ImageOpt.ShowControlBar;
 
       LoadInfoTabChoices(MediaTab.Caption, MediaTab.InfoTab);
+
+      LstVideoPaths.Clear;
+      LstVideoPaths.Items.AddStrings(MediaTab.VideoPaths);
+      TxtVideoDelay.Value := MediaTab.VideoDelay;
+      ChkVideoSound.Checked := MediaTab.VideoSound;
 
       updateTextFont(MediaTab.TextOpt);
     end;
@@ -325,6 +346,11 @@ begin
     MediaTab.InfoTab := _InfoTabNames[CmbInfoTab.ItemIndex]
   else
     MediaTab.InfoTab := '';
+
+  MediaTab.VideoPaths.Clear;
+  MediaTab.VideoPaths.AddStrings(LstVideoPaths.Items);
+  MediaTab.VideoDelay := TxtVideoDelay.Value;
+  MediaTab.VideoSound := ChkVideoSound.Checked;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -491,6 +517,29 @@ begin
       LstPaths.Items.Add(jvBrowse.Directory);
       _CacheLastDir := jvBrowse.Directory;
     end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TFrmMediaPanelOptions.BtnAddVideoDirClick(Sender: TObject);
+begin
+  if (_CacheLastDir <> '') and (DirectoryExists(_CacheLastDir)) then
+    jvBrowse.Directory := _CacheLastDir;
+
+  if jvBrowse.execute then
+    if (jvBrowse.Directory <> '') and (LstVideoPaths.Items.IndexOf(jvBrowse.Directory) = -1) then
+    begin
+      LstVideoPaths.Items.Add(jvBrowse.Directory);
+      _CacheLastDir := jvBrowse.Directory;
+    end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TFrmMediaPanelOptions.BtnDelVideoDirClick(Sender: TObject);
+begin
+  if LstVideoPaths.ItemIndex <> -1 then
+    LstVideoPaths.Items.Delete(LstVideoPaths.ItemIndex);
 end;
 
 {-----------------------------------------------------------------------------}

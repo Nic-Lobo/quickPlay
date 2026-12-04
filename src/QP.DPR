@@ -44,6 +44,7 @@ uses
   uQPVTEditor in 'uQPVTEditor.pas',
   uVTHeaderFix in 'uVTHeaderFix.pas',
   uXInputPad in 'uXInputPad.pas',
+  uVideoPlayer in 'uVideoPlayer.pas',
   uQPVTQueryEditor in 'uQPVTQueryEditor.pas',
   uQPConst in 'uQPConst.pas',
   fTools in 'fTools.pas' {FrmToolCfg},
