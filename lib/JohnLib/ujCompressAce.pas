@@ -55,11 +55,13 @@ const   FILELISTSIZE=   32768;  // pretty much for this this example:
                                 // if comment does not fit into buffer)
 
 var
-  FileList:array[0..FILELISTSIZE-1] of char;
-  CommentBuf:array[0..COMMENTBUFSIZE-1] of char;
+  FileList:array[0..FILELISTSIZE-1] of AnsiChar;
+  CommentBuf:array[0..COMMENTBUFSIZE-1] of AnsiChar;
+  zTempDir : array[0..255] of AnsiChar; //global: the dll keeps this pointer after ACEInitDll
   _CallBackStrings : TStringList;
   _DoOverwrite : Boolean;
   _ErrorStr : String;
+  _PasswordA : AnsiString; //must outlive the callback, the dll keeps the pointer
   
   ACEInitDll         : TACEInitDll;
   ACEReadArchiveData : TACEReadArchiveData;
@@ -85,7 +87,7 @@ begin
   case ArchivedFile^.Operation of
     ACE_CALLBACK_OPERATION_LIST:
       if ArchivedFile^.FileData^.Attributes <> faDirectory then
-        _CallBackStrings.Add(ArchivedFile^.FileData^.SourceFileName);
+        _CallBackStrings.Add(String(AnsiString(ArchivedFile^.FileData^.SourceFileName)));
    // ACE_CALLBACK_OPERATION_TEST: ActionStr := 'Testing';
   end;
 
@@ -224,7 +226,10 @@ begin
       begin
         Password := InputBox(J_PASSWORD_TITLE, J_PASSWORD_TEXT, '');
         if Password<>'' then
-          Request^.GlobalData^.DecryptPassword := PChar(Password);
+        begin
+          _PasswordA := AnsiString(Password);
+          Request^.GlobalData^.DecryptPassword := PAnsiChar(_PasswordA);
+        end;
       end
 
     else
@@ -298,7 +303,7 @@ begin
     ACE_CALLBACK_TYPE_CRCCHECK:
       if (State^.CRCCheck.Code = ACE_CALLBACK_STATE_ENDCRCCHECK) then
         if State^.CRCCheck.CRCOk then
-          _CallBackStrings.Add(State^.ArchivedFile.FileData^.DestinationFileName);
+          _CallBackStrings.Add(String(AnsiString(State^.ArchivedFile.FileData^.DestinationFileName)));
   end;
   result:=ACE_CALLBACK_RETURN_OK;
 end;
@@ -310,7 +315,6 @@ end;
 constructor TJACE.Create();
 var
   DllData  : tACEInitDllStruc;
-  zTempDir : array[0..255] of char;
 begin
   inherited;
   _CallBackStrings := TStringList.Create;
@@ -345,7 +349,7 @@ begin
                                                          // is 256k
       DllData.GlobalData.Comment.BufSize     := SizeOf(CommentBuf)-1;
       DllData.GlobalData.Comment.Buf         := @CommentBuf; // set comment bufffer
-      GetTempPath(255, @zTempDir);
+      GetTempPathA(255, @zTempDir);
       DllData.GlobalData.TempDir             := @zTempDir;
 
       // set callback function pointers
@@ -417,7 +421,7 @@ begin
                                        //  if FileList specifies TEST.DAT)
 
   _ErrorStr := '';
-  ACEList(PChar(FileName), @List);
+  ACEList(PAnsiChar(AnsiString(FileName)), @List);
   //check there wasnt an error
   if _ErrorStr <> '' then
     raise EJCompressException.Create(_ErrorStr);
@@ -493,7 +497,7 @@ Procedure TJAce.UnCompressFile(input : TFileName; OutputDir : String; Opt_Diff, 
       var FilesUncompressed : TStringList; ExtractFilter : String = '*.*');
 var
   Extract          : tACEExtractStruc;
-  zDestinationDir  : array[0..255] of char;
+  FilterA, DestDirA : AnsiString; //unacev2.dll is ANSI, keep these alive during ACEExtract
   TempStr, ExtrBaseDir : String;
 begin
 
@@ -515,19 +519,21 @@ begin
   FillChar(Extract, SizeOf(Extract), 0);          // set all fields to zero
   Extract.Files.SourceDir      := '';             // archive main directory is
                                                   // base dir for FileList
-  Extract.Files.FileList       := PAnsiChar(ExtractFilter);       // set FileList
+  FilterA := AnsiString(ExtractFilter);
+  Extract.Files.FileList       := PAnsiChar(FilterA);       // set FileList
   Extract.Files.ExcludeList    := '';             // no files to exclude
   Extract.Files.FullMatch      := False;          // also extract files
                                                   // partially matching
 
-  Extract.DestinationDir       := StrPCopy(zDestinationDir, ExtrBaseDir); // directory to extract to
+  DestDirA := AnsiString(ExtrBaseDir);
+  Extract.DestinationDir       := PAnsiChar(DestDirA); // directory to extract to
   Extract.ExcludePath          := not Opt_Path;  // extract files with path?
   Extract.DecryptPassword      := '';
 
   _DoOverwrite := Opt_OW;
 
   _ErrorStr := '';
-  ACEExtract(PChar(Input), @Extract);
+  ACEExtract(PAnsiChar(AnsiString(Input)), @Extract);
   if _ErrorStr <> '' then
     raise EJCompressException.Create(_ErrorStr);
 
@@ -557,7 +563,7 @@ begin
     raise Exception.Create(J_INVALID_FILE_NAME);
 
   //first test if this is actually an ACE archive.
-  ACEReadArchiveData(PAnsiChar(input), @ArchiveData);
+  ACEReadArchiveData(PAnsiChar(AnsiString(input)), @ArchiveData);
   if ArchiveData.ArchiveData=nil then
   begin
     Result := False;
@@ -574,7 +580,7 @@ begin
   Test.DecryptPassword  := '';        // no encrypted file expected
   //if we are here then this is an ACE file, verify each file inside it.
   _ErrorStr := '';
-  ACETest(PAnsiChar(Input), @Test);
+  ACETest(PAnsiChar(AnsiString(Input)), @Test);
   if _ErrorStr <> '' then
     Result := False
   else

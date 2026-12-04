@@ -355,7 +355,7 @@ type pACECallbackRealFileStruc=^tACECallbackRealFileStruc;
 
           GlobalData:pACEGlobalDataStruc;       // see tACEGlobalDataStruc
           ArchiveData:pACEArchiveDataStruc;     // see tACEArchiveDataStruc
-          FileName:pchar;                       // name of file
+          FileName:PAnsiChar;                       // name of file
         end;
 
       //-----------------------------------------------------------------------
@@ -372,7 +372,7 @@ type pACECallbackSpaceStruc=^tACECallbackSpaceStruc;
 
           GlobalData:pACEGlobalDataStruc;       // see tACEGlobalDataStruc
           ArchiveData:pACEArchiveDataStruc;     // see tACEArchiveDataStruc
-          Directory:pchar;                      // path of directory
+          Directory:PAnsiChar;                      // path of directory
           ArchiveSize:QWORD;                    // bytes required in temp dir
         end;
 
@@ -389,7 +389,7 @@ type pACECallbackSFXFileStruc=^tACECallbackSFXFileStruc;
 
           GlobalData:pACEGlobalDataStruc;       // see tACEGlobalDataStruc
           ArchiveData:pACEArchiveDataStruc;     // see tACEArchiveDataStruc
-          SFXFileName:pchar;                    // name of SFX
+          SFXFileName:PAnsiChar;                    // name of SFX
         end;
 
       //-----------------------------------------------------------------------

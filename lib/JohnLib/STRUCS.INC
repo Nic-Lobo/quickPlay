@@ -27,7 +27,7 @@
 
 type pACECommentStruc=^tACECommentStruc;
          tACECommentStruc=packed record
-          Buf:pchar;                  // area where the comments are stored
+          Buf:PAnsiChar;                  // area where the comments are stored
                                       // by the application or by the Dll
                                       // comments must be zero-terminated
           BufSize,                    // size of this area
@@ -88,7 +88,7 @@ type pACEGlobalDataStruc=^tACEGlobalDataStruc;
            tACECommentStruc;    // between application and Dll
                                 // using callback functions
 
-          DecryptPassword:pchar;
+          DecryptPassword:PAnsiChar;
 
                                 // the DecryptPassword specified at
                                 // ACEInitDll() is overwritten by the
@@ -102,26 +102,26 @@ type pACEGlobalDataStruc=^tACEGlobalDataStruc;
 
 
           Reserved1:array[0..59]
-                      of char;  // has to be filled with zeros	  
+                      of AnsiChar;  // has to be filled with zeros	  
 
         //--------------------------- fields for ACE only ---------------------
 
-          EncryptPassword:pchar;
+          EncryptPassword:PAnsiChar;
 
                                 // things stated at the description of the
                                 // DecryptPassword field apply here as well
 
 
-          TempDir:pchar;        // directory to save temporary archive
+          TempDir:PAnsiChar;        // directory to save temporary archive
 
         //-------- registration (ACE DLLs only, but not used at ACL) ----------
 
-          KeyPath:pchar;        // necessary for reading and writing key file
+          KeyPath:PAnsiChar;        // necessary for reading and writing key file
 
-          UserAV:pchar;         // Dll returns the AV string (if registered)
+          UserAV:PAnsiChar;         // Dll returns the AV string (if registered)
                                 // in this field
 
-          IsGeneralKey:pchar;   // DLL returns the key, if it is a general key
+          IsGeneralKey:PAnsiChar;   // DLL returns the key, if it is a general key
 
           OwnerWindow:hwnd;     // specifies the applications window to be
                                 // parent of the registration reminder dialog
@@ -134,7 +134,7 @@ type pACEGlobalDataStruc=^tACEGlobalDataStruc;
                                 // operation
 
           Reserved2:array[0..55]
-                      of char;  // has to be filled with zeros
+                      of AnsiChar;  // has to be filled with zeros
 
 
         //----------------------  callback functions (ACE and UnACE) ----------
@@ -166,7 +166,7 @@ type pACEGlobalDataStruc=^tACEGlobalDataStruc;
 
         //-------------------------- different new fields ---------------------
           Reserved3:array[0..63]
-                      of char;  // has to be filled with zeros
+                      of AnsiChar;  // has to be filled with zeros
 	end;
 
 
@@ -179,16 +179,16 @@ type pACEGlobalDataStruc=^tACEGlobalDataStruc;
 
 type pACEArchiveDataStruc=^tACEArchiveDataStruc;
      tACEArchiveDataStruc=packed record
-          ArchiveName:pchar;
+          ArchiveName:PAnsiChar;
           VolumeNumber,
           Flags,                // see ACE_ARCFLAG defines below
           HostCreated,          // see ACE_HOST defines below
           TimeCreated,          // in MS-DOS format
           VersionCreated,
           VersionExtract:DWORD; // version needed to extract files
-          AV:pchar;             // not used in ACL
+          AV:PAnsiChar;             // not used in ACL
           Reserved:array[0..63]
-                     of char;   // filled with zeros
+                     of AnsiChar;   // filled with zeros
         end;
 
 
@@ -225,8 +225,8 @@ const
 
 type pACEFileDataStruc=^tACEFileDataStruc;
      tACEFileDataStruc=packed record
-          SourceFileName:pchar;      // relative file name
-          DestinationFileName:pchar; // absolute file name;
+          SourceFileName:PAnsiChar;      // relative file name
+          DestinationFileName:PAnsiChar; // absolute file name;
                                      // valid for add and extract only!
           Flags,                     // see ACE_FILEFLAG defines below
           CRC32,
@@ -237,7 +237,7 @@ type pACEFileDataStruc=^tACEFileDataStruc;
           Time,
           Attributes:DWORD;
           Reserved:array[0..63]
-                     of char;        // filled with zeros
+                     of AnsiChar;        // filled with zeros
         end;
 
       //-----------------------------------------------------------------------
@@ -263,12 +263,12 @@ const
 type pACECopyInfoStruc=^tACECopyInfoStruc;
      tACECopyInfoStruc=packed record
           SourceFileName,            // source file
-          DestinationFileName:pchar; // the file copying the source to
+          DestinationFileName:PAnsiChar; // the file copying the source to
 
           CopiedBytes,               // bytes already copied
           FileSize:QWORD;             // source file size
           Reserved:array[0..63]
-                     of char;        // filled with zeros
+                     of AnsiChar;        // filled with zeros
         end;
 
     //====================  operation progress structure  =====================
@@ -277,7 +277,7 @@ type pACECopyInfoStruc=^tACECopyInfoStruc;
 
 type pACEProgressDataStruc=^tACEProgressDataStruc;
      tACEProgressDataStruc=packed record
-          Addr:pchar;               // address of uncompressed data block
+          Addr:PAnsiChar;               // address of uncompressed data block
           Size:dword;               // size of uncompressed data block
           TotalProcessedSize:QWORD;  // counted by Dll:
                                     // total uncompressed bytes processed
@@ -302,22 +302,22 @@ type pACEProgressDataStruc=^tACEProgressDataStruc;
 
 type pACEFilesStruc=^tACEFilesStruc;
      tACEFilesStruc=packed record
-          SourceDir:pchar;            // maybe a real or an archive directory
-          FileList:pchar;             // pointer to list of files to process;
+          SourceDir:PAnsiChar;            // maybe a real or an archive directory
+          FileList:PAnsiChar;             // pointer to list of files to process;
                                       // zero-terminated; files have to be
                                       // separated by carriage-return (0xd);
                                       // FileList may/will be modified by the
                                       // Dll; if nothing is specified, "*"
                                       // will be used
                                       // (attention at ACEDelete!!)
-          ExcludeList:pchar;          // list of files to exclude from process
+          ExcludeList:PAnsiChar;          // list of files to exclude from process
           FullMatch:BOOL;             // specifications must fully match
                                       // (no files with the same name in
 				      //  subdirs are processed)
           RecurseSubDirs:BOOL;        // recurse subdirectories
            			      // (valid for add operations only)
           Reserved:array[0..59]
-                     of char;         // has to be filled with zeros
+                     of AnsiChar;         // has to be filled with zeros
                                       // for future: possibly in-/excluding
                                       // file attributes and date/time range
         end;
@@ -335,7 +335,7 @@ type pACEV20CompressionStruc=^tACEV20CompressionStruc;
           DoUseExe,             // techniques will be used
           DoUsePic,
           DoUseSound:BOOL;
-          Reserved:array[0..63] of char;  // has to be filled with zeros
+          Reserved:array[0..63] of AnsiChar;  // has to be filled with zeros
         end;
 
     //===================  compression parameter structure  ===================
@@ -353,7 +353,7 @@ type pACECompressParamsStruc=^tACECompressParamsStruc;
           TestAfter:BOOL;             // make a test for CRC check errors
                                       // after compression
           Reserved:array[0..63]
-                     of char;         // has to be filled with zeros
+                     of AnsiChar;         // has to be filled with zeros
         end;
 
       //-----------------------------------------------------------------------

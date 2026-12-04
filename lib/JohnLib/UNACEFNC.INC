@@ -83,7 +83,7 @@ const
 type pACEInitDllStruc=^tACEInitDllStruc;
      tACEInitDllStruc=record
           GlobalData:tACEGlobalDataStruc;
-          Reserved:array[0..63] of char;         // has to be filled with zeroes
+          Reserved:array[0..63] of AnsiChar;         // has to be filled with zeroes
      end;
 
       //-----------------------------------------------------------------------
@@ -110,14 +110,14 @@ type pACEReadArchiveDataStruc=^tACEReadArchiveDataStruc;
                                       // to a tACEArchiveDataStruc structure
                                       // that contains information about the
                                       // archive
-          Reserved:array[0..63] of char; // has to be filled with zeroes
+          Reserved:array[0..63] of AnsiChar; // has to be filled with zeroes
       end;
 
       //-----------------------------------------------------------------------
       // ACEReadArchiveData() function declaration.
       //-----------------------------------------------------------------------
 
-     tACEReadArchiveData=function(ArchiveName:pchar;
+     tACEReadArchiveData=function(ArchiveName:PAnsiChar;
        ArchiveData:pACEReadArchiveDataStruc):integer; stdcall;
 
 
@@ -133,14 +133,14 @@ type pACEListStruc=^tACEListStruc;
      tACEListStruc=record
           Files:                        // specifies files to be listed;
             tACEFilesStruc;             // see tACEFilesStruc structure
-          Reserved:array[0..63] of char;// has to be filled with zeroes
+          Reserved:array[0..63] of AnsiChar;// has to be filled with zeroes
         end;
 
       //-----------------------------------------------------------------------
       // ACEList() function declaration.
       //-----------------------------------------------------------------------
 
-      tACEList=function(ArchiveName:pchar;List:pACEListStruc):integer; stdcall;
+      tACEList=function(ArchiveName:PAnsiChar;List:pACEListStruc):integer; stdcall;
 
 
     //============================  ACETest  ==================================
@@ -155,16 +155,16 @@ type pACETestStruc=^tACETestStruc;
      tACETestStruc=packed record
           Files:                         // specifies files to test;
             tACEFilesStruc;              // see tACEFilesStruc structure
-          DecryptPassword:pchar;         // zero-terminated string,
+          DecryptPassword:PAnsiChar;         // zero-terminated string,
                                          // case-sensitive (maxlen=56)
-          Reserved:array[0..63] of char; // has to be filled with zeroes
+          Reserved:array[0..63] of AnsiChar; // has to be filled with zeroes
        end;
 
       //-----------------------------------------------------------------------
       // ACETest() function declaration.
       //-----------------------------------------------------------------------
 
-      tACETest=function(ArchiveName:pchar;Test:pACETestStruc):integer; stdcall;
+      tACETest=function(ArchiveName:PAnsiChar;Test:pACETestStruc):integer; stdcall;
 
 
     //===========================  ACEExtract  ================================
@@ -179,18 +179,18 @@ type pACEExtractStruc=^tACEExtractStruc;
      tACEExtractStruc=packed record
           Files:                        // specifies files to extract;
             tACEFilesStruc;             // see tACEFilesStruc structure
-          DestinationDir:pchar;         // directory to extract files to
+          DestinationDir:PAnsiChar;         // directory to extract files to
           ExcludePath:BOOL;             // extract files without path
-          DecryptPassword:pchar;        // password for decryption (if files
+          DecryptPassword:PAnsiChar;        // password for decryption (if files
                                         // are encrypted);
                                         // zero-terminated string,
                                         // case-sensitive (maxlen=56)
-          Reserved:array[0..63] of char;// has to be filled with zeroes
+          Reserved:array[0..63] of AnsiChar;// has to be filled with zeroes
         end;
 
       //-----------------------------------------------------------------------
       // ACEExtract() function declaration.
       //-----------------------------------------------------------------------
 
-      tACEExtract=function(ArchiveName:pchar;Extract:pACEExtractStruc):integer; stdcall;
+      tACEExtract=function(ArchiveName:PAnsiChar;Extract:pACEExtractStruc):integer; stdcall;
 
