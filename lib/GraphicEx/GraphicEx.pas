@@ -286,10 +286,10 @@ type
   // *.ppm, *.pgm, *.pbm images
   TPPMGraphic = class(TGraphicExGraphic)
   private
-    FBuffer: array[0..4095] of Char;
+    FBuffer: array[0..4095] of AnsiChar;
     FIndex: Integer;
-    function CurrentChar: Char;
-    function GetChar: Char;
+    function CurrentChar: AnsiChar;
+    function GetChar: AnsiChar;
     function GetNumber: Cardinal;
     function ReadLine: String;
   public
@@ -364,7 +364,7 @@ type
 
   {$ifdef PortableNetworkGraphic}
   // *.png images
-  TChunkType = array[0..3] of Char;
+  TChunkType = array[0..3] of AnsiChar;
 
   // This header is followed by a variable number of data bytes, which are followed by the CRC for this data.
   // The actual size of this data is given by field length in the chunk header.
@@ -562,13 +562,13 @@ end;
 
 //----------------------------------------------------------------------------------------------------------------------
 
-procedure Upsample(Width, Height, ScaledWidth: Cardinal; Pixels: PChar);
+procedure Upsample(Width, Height, ScaledWidth: Cardinal; Pixels: PAnsiChar);
 
 // Creates a new image that is a integral size greater than an existing one.
 
 var
   X, Y: Cardinal;
-  P, Q, R: PChar;
+  P, Q, R: PAnsiChar;
 
 begin
   for Y := 0 to Height - 1 do
@@ -582,7 +582,7 @@ begin
       Dec(P);
       Dec(Q, 2);
       Q^ := P^;
-      (Q + 1)^ := Char((Word(P^) + Word((P + 1)^) + 1) shr 1);
+      (Q + 1)^ := AnsiChar((Word(P^) + Word((P + 1)^) + 1) shr 1);
     end;
   end;            
 
@@ -593,16 +593,16 @@ begin
     R := Q + ScaledWidth;
     for X := 0 to Width - 2 do
     begin
-      Q^ := Char((Word(P^) + Word(R^) + 1) shr 1);
-      (Q + 1)^ := Char((Word(P^) + Word((P + 2)^) + Word(R^) + Word((R + 2)^) + 2) shr 2);
+      Q^ := AnsiChar((Word(P^) + Word(R^) + 1) shr 1);
+      (Q + 1)^ := AnsiChar((Word(P^) + Word((P + 2)^) + Word(R^) + Word((R + 2)^) + 2) shr 2);
       Inc(Q, 2);
       Inc(P, 2);
       Inc(R, 2);
     end;
-    Q^ := Char((Word(P^) + Word(R^) + 1) shr 1);
+    Q^ := AnsiChar((Word(P^) + Word(R^) + 1) shr 1);
     Inc(P);
     Inc(Q);
-    Q^ := Char((Word(P^) + Word(R^) + 1) shr 1);
+    Q^ := AnsiChar((Word(P^) + Word(R^) + 1) shr 1);
   end;
   P := Pixels + (2 * Height - 2) * ScaledWidth;
   Q := Pixels + (2 * Height - 1) * ScaledWidth;
@@ -1444,7 +1444,7 @@ type
     PixMin,                  // Minimum pixel value
     PixMax: Cardinal;        // Maximum pixel value
     Dummy: Cardinal;         // ignored
-    ImageName: array[0..79] of Char;
+    ImageName: array[0..79] of AnsiChar;
     ColorMap: Integer;       // Colormap ID
                              //  0 - default, almost all images are stored with this flag
                              //  1 - dithered, only one channel of data (pixels are packed), obsolete
@@ -2598,7 +2598,7 @@ procedure TTIFFGraphic.LoadFromStream(Stream: TStream);
 var
   IFDCount: Word;
   Buffer: Pointer;
-  Run: PChar;
+  Run: PAnsiChar;
   Pixels,
   EncodedData,
   DataPointerCopy: Pointer;
@@ -2834,7 +2834,7 @@ begin
             if Assigned(Deprediction) then Deprediction(Run, Width - 1);
             // any color conversion comes last
             ColorManager.ConvertRow([Run], Pixels, Width, $FF);
-            Inc(PChar(Run), BytesPerLine);
+            Inc(PAnsiChar(Run), BytesPerLine);
             Inc(CurrentRow);
 
             Progress(Self, psRunning, MulDiv(CurrentRow, 100, Height), True, FProgressRect, '');
@@ -3278,7 +3278,7 @@ procedure TTargaGraphic.LoadFromStream(Stream: TStream);
 
 var
   Run,
-  RLEBuffer: PChar;
+  RLEBuffer: PAnsiChar;
   I: Integer;
   LineSize: Integer;
   LineBuffer: Pointer;
@@ -3814,9 +3814,9 @@ begin
           for I := 0 to Height - 1 do
           begin
             Plane1 := Run;
-            PChar(Plane2) := PChar(Run) + Increment div 4;
-            PChar(Plane3) := PChar(Run) + 2 * (Increment div 4);
-            PChar(Plane4) := PChar(Run) + 3 * (Increment div 4);
+            PAnsiChar(Plane2) := PAnsiChar(Run) + Increment div 4;
+            PAnsiChar(Plane3) := PAnsiChar(Run) + 2 * (Increment div 4);
+            PAnsiChar(Plane4) := PAnsiChar(Run) + 3 * (Increment div 4);
 
             Line := ScanLine[I];
             // number of bytes to write
@@ -3876,8 +3876,8 @@ begin
             begin
               Line := ScanLine[I];
               Plane1 := Run;
-              PChar(Plane2) := PChar(Run) + Increment div 3;
-              PChar(Plane3) := PChar(Run) + 2 * (Increment div 3);
+              PAnsiChar(Plane2) := PAnsiChar(Run) + Increment div 3;
+              PAnsiChar(Plane3) := PAnsiChar(Run) + 2 * (Increment div 3);
               ColorManager.ConvertRow([Plane1, Plane2, Plane3], Line, Width, $FF);
               Inc(Run, Increment);
 
@@ -3985,8 +3985,8 @@ end;
 procedure TPCDGraphic.LoadFromStream(Stream: TStream);
 
 var
-  C1, C2, YY: PChar;
-  YCbCrData: array[0..2] of PChar;
+  C1, C2, YY: PAnsiChar;
+  YCbCrData: array[0..2] of PAnsiChar;
   SourceDummy,
   DestDummy: Pointer;
 
@@ -4178,7 +4178,7 @@ begin
                     Run := LineBuffer;
                     for X := 0 to Width - 1 do
                     begin
-                      PChar(Line) := PChar(ScanLines[Width - X - 1]) + Y * 3;
+                      PAnsiChar(Line) := PAnsiChar(ScanLines[Width - X - 1]) + Y * 3;
                       Line^ := Run^;
                       Inc(Run);
                     end;
@@ -4199,7 +4199,7 @@ begin
                     Run := LineBuffer;
                     for X := 0 to Width - 1 do
                     begin
-                      PChar(Line) := PChar(ScanLines[X]) + (Height - Y - 1) * 3;
+                      PAnsiChar(Line) := PAnsiChar(ScanLines[X]) + (Height - Y - 1) * 3;
                       Line^ := Run^;
                       Inc(Run);
                     end;
@@ -4294,7 +4294,7 @@ end;
 class function TPPMGraphic.CanLoad(Stream: TStream): Boolean;
 
 var
-  Buffer: array[0..9] of Char;
+  Buffer: array[0..9] of AnsiChar;
   LastPosition: Cardinal;
 
 begin
@@ -4313,7 +4313,7 @@ end;
 
 //----------------------------------------------------------------------------------------------------------------------
 
-function TPPMGraphic.CurrentChar: Char;
+function TPPMGraphic.CurrentChar: AnsiChar;
 
 begin
   if FIndex = SizeOf(FBuffer) then Result := #0
@@ -4322,7 +4322,7 @@ end;
 
 //----------------------------------------------------------------------------------------------------------------------
 
-function TPPMGraphic.GetChar: Char;
+function TPPMGraphic.GetChar: AnsiChar;
 
 // buffered I/O
 
@@ -4344,7 +4344,7 @@ function TPPMGraphic.GetNumber: Cardinal;
 // reads the next number from the stream (and skips all characters which are not in 0..9)
 
 var
-  Ch: Char;
+  Ch: AnsiChar;
 
 begin
   // skip all non-numbers
@@ -4373,7 +4373,7 @@ function TPPMGraphic.ReadLine: String;
 // reads one text line from stream and skips comments
 
 var
-  Ch: Char;
+  Ch: AnsiChar;
   I: Integer;
 
 begin
@@ -4794,7 +4794,7 @@ type
   // image file's header, funny...
   PHaloPaletteHeader = ^THaloPaletteHeader;
   THaloPaletteHeader = packed record
-    ID: array[0..1] of Char;  // should be 'AH'
+    ID: array[0..1] of AnsiChar;  // should be 'AH'
     Version,
     Size: Word;
     FileType,
@@ -4805,7 +4805,7 @@ type
     MaxRed,
     MaxGreen,
     MaxBlue: Word; // colors = MaxIndex + 1
-    Signature: array[0..7] of Char; // 'Dr. Halo'
+    Signature: array[0..7] of AnsiChar; // 'Dr. Halo'
     Filler: array[0..11] of Byte;
   end;
 
@@ -4897,8 +4897,8 @@ const
   
 type
   TGIFHeader = packed record
-    Signature: array[0..2] of Char; // magic ID 'GIF'
-    Version: array[0..2] of Char;   // '87a' or '89a' 
+    Signature: array[0..2] of AnsiChar; // magic ID 'GIF'
+    Version: array[0..2] of AnsiChar;   // '87a' or '89a' 
   end;
 
   TLogicalScreenDescriptor = packed record
@@ -5280,31 +5280,31 @@ type
     Num_matte,                         // number of matte channels (usually only 1)
     Num_aux,                           // number of auxiliary channels, usually 0
     Revision: SmallInt;                // always $FFFE
-    Gamma: array[0..15] of Char;       // gamma single value used when writing the image
-    Red_pri: array[0..23] of Char;     // used chromaticity for red channel (typical format: "%7.4f %7.4f")
-    Green_pri: array[0..23] of Char;   // used chromaticity for green channel
-    Blue_pri: array[0..23] of Char;    // used chromaticity for blue channel
-    White_pt: array[0..23] of Char;    // used chromaticity for white point
+    Gamma: array[0..15] of AnsiChar;       // gamma single value used when writing the image
+    Red_pri: array[0..23] of AnsiChar;     // used chromaticity for red channel (typical format: "%7.4f %7.4f")
+    Green_pri: array[0..23] of AnsiChar;   // used chromaticity for green channel
+    Blue_pri: array[0..23] of AnsiChar;    // used chromaticity for blue channel
+    White_pt: array[0..23] of AnsiChar;    // used chromaticity for white point
     Job_num: Integer;                  // rendering speciifc
-    Name: array[0..127] of Char;       // original file name
-    Desc: array[0..127] of Char;       // a file description
-    ProgramName: array[0..63] of Char; // name of program which created the image
-    Machine: array[0..31] of Char;     // name of computer on which the image was rendered
-    User: array[0..31] of Char;        // user who ran the creation program of the image
-    Date: array[0..19] of Char;        // creation data of image (ex: Sep 30 12:29 1993)
-    Aspect: array[0..23] of Char;      // aspect format of the file (external resource)
-    Aspect_ratio: array[0..7] of Char; // float number Width /Height
-    Chan: array[0..31] of Char;        // color space (can be: rgb, xyz, sampled or raw)
+    Name: array[0..127] of AnsiChar;       // original file name
+    Desc: array[0..127] of AnsiChar;       // a file description
+    ProgramName: array[0..63] of AnsiChar; // name of program which created the image
+    Machine: array[0..31] of AnsiChar;     // name of computer on which the image was rendered
+    User: array[0..31] of AnsiChar;        // user who ran the creation program of the image
+    Date: array[0..19] of AnsiChar;        // creation data of image (ex: Sep 30 12:29 1993)
+    Aspect: array[0..23] of AnsiChar;      // aspect format of the file (external resource)
+    Aspect_ratio: array[0..7] of AnsiChar; // float number Width /Height
+    Chan: array[0..31] of AnsiChar;        // color space (can be: rgb, xyz, sampled or raw)
     Field: SmallInt;                   // 0 - non-field rendered data, 1 - field rendered data
-    Time: array[0..11] of Char;        // time needed to create the image (used when rendering)
-    Filter: array[0..31] of Char;      // filter name to post-process image data
+    Time: array[0..11] of AnsiChar;        // time needed to create the image (used when rendering)
+    Filter: array[0..31] of AnsiChar;      // filter name to post-process image data
     Chan_bits,                         // bits per sample
     Matte_type,                        // type of matte channel (see aux_type)
     Matte_bits,                        // precision of a pixel's matte channel (1..32)
     Aux_type,                          // type of aux channel (0 - integer data; 4 - single (float) data
     Aux_bits: SmallInt;                // bits precision of the pixel's aux channel (1..32 bits)
-    Aux: array[0..31] of Char;         // auxiliary channel as either range or depth
-    Space: array[0..35] of Char;       // unused
+    Aux: array[0..31] of AnsiChar;         // auxiliary channel as either range or depth
+    Space: array[0..35] of AnsiChar;       // unused
     Next: Integer;                     // offset for next header if multi-frame image
   end;
   
@@ -5559,7 +5559,7 @@ const
 
 type
   TPSDHeader = packed record
-    Signature: array[0..3] of Char; // always '8BPS'
+    Signature: array[0..3] of AnsiChar; // always '8BPS'
     Version: Word;                  // always 1
     Reserved: array[0..5] of Byte;  // reserved, always 0
     Channels: Word;                 // 1..24, number of channels in the image (including alpha)
@@ -6164,14 +6164,14 @@ type
   // These block header structures are here for informational purposes only because the data of those
   // headers is read member by member to generalize code for the different file versions
   TPSPBlockHeader3 = packed record          // block header file version 3
-    HeaderIdentifier: array[0..3] of Char;  // i.e. "~BK" followed by a zero byte
+    HeaderIdentifier: array[0..3] of AnsiChar;  // i.e. "~BK" followed by a zero byte
     BlockIdentifier: Word;                  // one of the block identifiers
     InitialChunkLength,                     // length of the first sub chunk header or similar
     TotalBlockLength: Cardinal;             // length of this block excluding this header
   end;
 
   TPSPBlockHeader4 = packed record          // block header file version 4
-    HeaderIdentifier: array[0..3] of Char;  // i.e. "~BK" followed by a zero byte
+    HeaderIdentifier: array[0..3] of AnsiChar;  // i.e. "~BK" followed by a zero byte
     BlockIdentifier: Word;                  // one of the block identifiers
     TotalBlockLength: Cardinal;             // length of this block excluding this header
   end;
@@ -6193,7 +6193,7 @@ type
   // There is no sense to define this record type here.
 
   TPSPFileHeader = packed record
-    Signature: array[0..31] of Char;        // the string "Paint Shop Pro Image File\n\x1a", padded with zeroes
+    Signature: array[0..31] of AnsiChar;        // the string "Paint Shop Pro Image File\n\x1a", padded with zeroes
     MajorVersion,
     MinorVersion: Word;                
   end;
@@ -6217,7 +6217,7 @@ type
   end;
 
   TPSPLayerInfoChunk = packed record
-    //LayerName: array[0..255] of Char;     // Name of layer (in ASCII text). Has been replaced in version 4
+    //LayerName: array[0..255] of AnsiChar;     // Name of layer (in ASCII text). Has been replaced in version 4
                                             // by a Delphi like short string (length word and variable length string)
     LayerType: Byte;                        // Type of layer.
     ImageRectangle,                         // Rectangle defining image border.
@@ -6283,7 +6283,7 @@ var
   Image: TPSPImageAttributes;
   // to use the code below for file 3 and 4 I read the parts of the block header
   // separately instead as a structure
-  HeaderIdentifier: array[0..3] of Char;  // i.e. "~BK" followed by a zero byte
+  HeaderIdentifier: array[0..3] of AnsiChar;  // i.e. "~BK" followed by a zero byte
   BlockIdentifier: Word;                  // one of the block identifiers
   InitialChunkLength,                     // length of the first sub chunk header or similar
   TotalBlockLength: Cardinal;             // length of this block excluding this header
@@ -6630,7 +6630,7 @@ var
   Image: TPSPImageAttributes;
   // to use the code below for file 3 and 4 I read the parts of the block header
   // separately instead as a structure
-  HeaderIdentifier: array[0..3] of Char;  // i.e. "~BK" followed by a zero byte
+  HeaderIdentifier: array[0..3] of AnsiChar;  // i.e. "~BK" followed by a zero byte
   BlockIdentifier: Word;                  // one of the block identifiers
   InitialChunkLength,                     // length of the first sub chunk header or similar
   TotalBlockLength: Cardinal;             // length of this block excluding this header
@@ -7218,7 +7218,7 @@ const
 var
   Row: Integer;
   TargetBPP: Integer;
-  RowBuffer: array[Boolean] of PChar; // I use PChar here instead of simple pointer to ease pointer math below
+  RowBuffer: array[Boolean] of PAnsiChar; // I use PAnsiChar here instead of simple pointer to ease pointer math below
   EvenRow: Boolean; // distincts between the two rows we need to hold for filtering
   Pass: Integer;
   BytesPerRow,

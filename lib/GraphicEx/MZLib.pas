@@ -325,7 +325,7 @@ const
   // preset dictionary flag in zlib header
   PRESET_DICT = $20;
 
-  ZLIB_VERSION: String[10] = '1.1.2';
+  ZLIB_VERSION: String = '1.1.2'; // was String[10]: ShortString can't be compared with Char on Unicode Delphi
 
   ERROR_BASE = Z_NEED_DICT;
   ErrorMessages: array[0..9] of String = (

@@ -1881,7 +1881,7 @@ begin
                               else Break;
     until (RunLength = G3_EOL) or (FPackedSize = 0);
     AdjustEOL;
-  until (FPackedSize = 0) or (FTarget - PChar(Dest) >= UnpackedSize);
+  until (FPackedSize = 0) or (FTarget - PByte(Dest) >= UnpackedSize);
 end;
 
 //----------------------------------------------------------------------------------------------------------------------
@@ -2046,13 +2046,13 @@ end;
 procedure Internaljpeg_output_message(cinfo: j_common_ptr);
 
 var
-  Buffer: array[0..JMSG_LENGTH_MAX] of Char;
+  Buffer: array[0..JMSG_LENGTH_MAX] of AnsiChar;
   State: PJPEGState;
 
 begin
   State := Pointer(cinfo);
 	State.Error.format_message(@State.General.common, Buffer);
-  MessageBox(0, Buffer, PChar(gesWarning), MB_OK or MB_ICONWARNING);
+  MessageBox(0, PChar(String(Buffer)), PChar(gesWarning), MB_OK or MB_ICONWARNING);
 end;
 
 //----------------------------------------------------------------------------------------------------------------------
@@ -2555,7 +2555,7 @@ type
 var
   Luma,
   Chroma1,
-  Chroma2: PChar; // hold the actual pointers, PChar to easy pointer maths
+  Chroma2: PAnsiChar; // hold the actual pointers, PAnsiChar to easy pointer maths
   Width,
   Height: Cardinal;
 
@@ -2564,7 +2564,7 @@ var
   R: PPCDTable;
   RangeLimit: PQuantumArray;
   P, Q,
-  Buffer: PChar;
+  Buffer: PAnsiChar;
   Accumulator,
   Bits,
   Length,
@@ -2723,8 +2723,8 @@ begin
           Continue;
         end;
 
-        if R.Key < 128 then Q^ := Char(RangeLimit[ClampByte(Byte(Q^) + R.Key)])
-                       else Q^ := Char(RangeLimit[ClampByte(Byte(Q^) + R.Key - 256)]);
+        if R.Key < 128 then Q^ := AnsiChar(RangeLimit[ClampByte(Byte(Q^) + R.Key)])
+                       else Q^ := AnsiChar(RangeLimit[ClampByte(Byte(Q^) + R.Key - 256)]);
         Inc(Q);
         PCDGetBits(R.Length);
       until False;                                     
