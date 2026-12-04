@@ -227,14 +227,14 @@ end;
 
 procedure TQPROM.BrowseToROM();
 var
-  select : PAnsiChar;
+  select : String;
 begin
   if DirectoryExists(ExtractFilePath(_Path)) then
   begin
-  select := PAnsiChar('/select,"' + _Path + '"')   ;
+  select := '/select,"' + _Path + '"';
   //JCLShell.ShellExecEx(ExtractFilePath(_path))
 
-  ShellExecute(0, nil, 'explorer.exe', select, nil,
+  ShellExecute(0, nil, 'explorer.exe', PChar(select), nil,
   SW_SHOWNORMAL)
   //this works fine if the referenced file doesn't exist to, it triggers an upstream
   // file error
