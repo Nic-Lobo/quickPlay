@@ -668,6 +668,7 @@ type
     procedure PadButton(Sender: TObject; Button: TPadButton);
     procedure PadMediaTab(Delta : Integer);
     procedure PadSendKey(Tree : TBaseVirtualTree; Key : Word);
+    procedure PadEnsureFocusedNode(Tree : TBaseVirtualTree);
     procedure ToggleInfoText(Sender: TObject);
 
 
@@ -1968,11 +1969,38 @@ end;
 { Game controller (XInput)                                                     }
 {-----------------------------------------------------------------------------}
 
+// A tree that was never clicked has no focused node, so the arrow keys have
+// nothing to move from.  Start at the selected node, or else the first one.
+procedure TMainFrm.PadEnsureFocusedNode(Tree : TBaseVirtualTree);
+var
+  Node : PVirtualNode;
+begin
+  if (Tree = nil) or (Tree.FocusedNode <> nil) then
+    Exit;
+  Node := Tree.GetFirstSelected();
+  if Node = nil then
+    Node := Tree.GetFirstVisible();
+  if Node <> nil then
+  begin
+    Tree.FocusedNode := Node;
+    Tree.Selected[Node] := True;
+    Tree.ScrollIntoView(Node, False);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
 // sends a navigation key to one of the trees, as if it was pressed on the keyboard
 procedure TMainFrm.PadSendKey(Tree : TBaseVirtualTree; Key : Word);
 begin
   if Tree = nil then
     Exit;
+  //no starting point yet: the first press just picks one
+  if Tree.FocusedNode = nil then
+  begin
+    PadEnsureFocusedNode(Tree);
+    Exit;
+  end;
   Tree.Perform(WM_KEYDOWN, Key, 0);
   if Tree.FocusedNode <> nil then
     Tree.ScrollIntoView(Tree.FocusedNode, False);
@@ -2007,7 +2035,11 @@ var
   procedure FocusIfPossible(Ctrl : TWinControl);
   begin
     if Ctrl.Visible and Ctrl.CanFocus then
+    begin
       Ctrl.SetFocus;
+      if Ctrl is TBaseVirtualTree then
+        PadEnsureFocusedNode(TBaseVirtualTree(Ctrl));
+    end;
   end;
 
 begin
