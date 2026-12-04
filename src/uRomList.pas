@@ -766,7 +766,7 @@ begin
     filelist := TStringList.Create;
     try
       For i := 0 to Self.Count-1 do
-        FileList.Add(Self[i].Name + ' - ' + Self[i].CloneName + ' - ' + Self[i].ParentName);
+        FileList.Add(Self[i].Name + ' - ' + Self[i].MAMEname + ' - ' + Self[i].ParentName);
 
       FileList.SaveToFile(ParamStr(0) + 'DebugROMS.txt');
     Finally
