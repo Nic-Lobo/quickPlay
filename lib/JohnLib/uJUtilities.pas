@@ -29,7 +29,6 @@ implementation
 
 uses Controls, ShellAPI, JclStrings, JvBaseDlg, JvDesktopAlert;
 
-{$I Compilers.inc}
 
 {-----------------------------------------------------------------------------}
 

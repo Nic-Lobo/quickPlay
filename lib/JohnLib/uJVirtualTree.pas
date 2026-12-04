@@ -61,7 +61,6 @@ type
 
 implementation
 
-{$I Compilers.inc}
 
 uses ujWindowsMisc;
 

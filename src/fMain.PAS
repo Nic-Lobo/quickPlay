@@ -738,7 +738,6 @@ uses StrUtils, FindFile, ShellAPI, IniFiles,
 {$R ZipMsgUS.res}
 {$R defaults.res}
 {$WARN SYMBOL_PLATFORM OFF}
-{$I Compilers.inc}
 
 {-----------------------------------------------------------------------------}
 {------------------------------ Private Routines -----------------------------}

@@ -20,7 +20,6 @@ uses Windows, Classes, SysUtils, Graphics;
 
 implementation
 
-{$I Compilers.inc}
 
 uses jvSHFileOperation, JCLShell, ShellAPI, JCLStrings, uJUtilities, Dialogs,
      ujMiscResourceStrs;
