@@ -173,7 +173,7 @@ interface
 uses
   JwaWinType, JwaWinNT, JwaWinBase, JwaNtStatus, JwaBitFields;
 
-{$WEAKPACKAGEUNIT}
+{.$WEAKPACKAGEUNIT} // disabled: newer Delphi rejects global data in weak package units (E2203)
 
 // For native APIs we consider RTDL the better method of importing
 {.$DEFINE RTDL}

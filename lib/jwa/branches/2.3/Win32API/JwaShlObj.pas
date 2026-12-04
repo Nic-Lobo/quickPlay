@@ -77,7 +77,7 @@ uses
 //
 //===========================================================================
 
-{$WEAKPACKAGEUNIT}
+{.$WEAKPACKAGEUNIT} // disabled: newer Delphi rejects global data in weak package units (E2203)
 {$IFDEF DELPHI6_UP}
 {$ALIGN 8}
 {$ELSE}

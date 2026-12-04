@@ -44,7 +44,7 @@
 {$IFNDEF JWA_OMIT_SECTIONS}
 unit JwaDSClient;
 
-{$WEAKPACKAGEUNIT}
+{.$WEAKPACKAGEUNIT} // disabled: newer Delphi rejects global data in weak package units (E2203)
 {$ENDIF JWA_OMIT_SECTIONS}
 
 {$HPPEMIT ''}

@@ -159,7 +159,7 @@ packages}
 {$ENDIF FPC}
 
 
-{$WEAKPACKAGEUNIT}
+{.$WEAKPACKAGEUNIT} // disabled: newer Delphi rejects global data in weak package units (E2203)
 
 {The following defines should not be changed!}
 {$DEFINE JWAWINDOWS_PAS}   //include mode activated

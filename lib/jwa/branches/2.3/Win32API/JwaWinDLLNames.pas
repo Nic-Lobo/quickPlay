@@ -36,7 +36,7 @@
 // $Id: JwaWinDLLNames.pas,v 1.2 2007/09/05 11:58:53 dezipaitor Exp $
 unit JwaWinDLLNames;
 
-{$WEAKPACKAGEUNIT}
+{.$WEAKPACKAGEUNIT} // disabled: newer Delphi rejects global data in weak package units (E2203)
 
 {$I ..\Includes\JediAPILib.inc}
 

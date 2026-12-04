@@ -45,7 +45,7 @@
 unit JwaWinBase;
 {$ENDIF JWA_OMIT_SECTIONS}
 
-{$WEAKPACKAGEUNIT}
+{.$WEAKPACKAGEUNIT} // disabled: newer Delphi rejects global data in weak package units (E2203)
 
 {$HPPEMIT ''}
 {$HPPEMIT '#include "WinBase.h"'}

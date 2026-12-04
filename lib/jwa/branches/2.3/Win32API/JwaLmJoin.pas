@@ -45,7 +45,7 @@
 {$IFNDEF JWA_OMIT_SECTIONS_LM}
 unit JwaLmJoin;
 
-{$WEAKPACKAGEUNIT}
+{.$WEAKPACKAGEUNIT} // disabled: newer Delphi rejects global data in weak package units (E2203)
 
 {$I ..\Includes\JediAPILib.inc}
 

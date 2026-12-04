@@ -48,7 +48,7 @@ unit JwaLmConfig;
 {$I ..\Includes\JediAPILib.inc}
 {$I ..\Includes\jedi.inc} //used for D5 compiling
 
-{$WEAKPACKAGEUNIT}
+{.$WEAKPACKAGEUNIT} // disabled: newer Delphi rejects global data in weak package units (E2203)
 
 interface
 

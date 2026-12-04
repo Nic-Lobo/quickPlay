@@ -33,7 +33,7 @@
 {$IFNDEF JWA_OMIT_SECTIONS}
 unit JwaWinLDAP;
 
-{$WEAKPACKAGEUNIT}
+{.$WEAKPACKAGEUNIT} // disabled: newer Delphi rejects global data in weak package units (E2203)
 
 {$I ..\Includes\JediAPILib.inc}
 

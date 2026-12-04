@@ -55,7 +55,7 @@ uses
 
 {$ALIGN ON}
 {$MINENUMSIZE 4}
-{$WEAKPACKAGEUNIT}
+{.$WEAKPACKAGEUNIT} // disabled: newer Delphi rejects global data in weak package units (E2203)
 
 (*$HPPEMIT '#include <wabnot.h>'*)
 
