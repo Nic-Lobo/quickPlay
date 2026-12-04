@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, GraphicEx, Controls, Forms,
-  Dialogs, ExtCtrls, JvExForms, JvCustomItemViewer,
+  Dialogs, ExtCtrls, StdCtrls, JvExForms, JvCustomItemViewer,
   JCLStrings,
   JvImagesViewer, uMediaMiscTypes, fJWinFontForm;
 
@@ -12,6 +12,9 @@ type
   TtabThumbBrowser = class(TJWinFontForm)
     jvThumb: TJvImagesViewer;
     imgViewer: TImage;
+    PanImageArea: TPanel;
+    SplitInfo: TSplitter;
+    memoInfo: TMemo;
     procedure imgViewerDblClick(Sender: TObject);
     procedure jvThumbDblClick(Sender: TObject);
     procedure FormCreate(Sender: TObject);
@@ -20,11 +23,13 @@ type
   public
     { Public declarations }
     Procedure AddFilesToThumbnails(FileList : TStrings; Opt : TJTabThumbNailOpt);
+    procedure ShowInfoText(inText : TStrings; useFont : TFont);
+    procedure HideInfoText();
   end;
 
 implementation
 
-uses StdCtrls, ShellAPI, ujFile, uJImages, fMain, uQPCompObj;
+uses ShellAPI, ujFile, uJImages, fMain, uQPCompObj;
 
 {$R *.dfm}
 
@@ -181,6 +186,48 @@ begin
   end;        
 end;
 
+
+{-----------------------------------------------------------------------------}
+
+// shows text (eg game info from a dat file) in a memo below the images, like the
+// system/folder view does.  The splitter lets the user resize it.
+procedure TtabThumbBrowser.ShowInfoText(inText : TStrings; useFont : TFont);
+begin
+  if useFont <> nil then
+    memoInfo.Font.Assign(useFont);
+  memoInfo.ScrollBars := ssVertical;
+  memoInfo.WordWrap := True;
+
+  if Trim(inText.Text) <> '' then
+    memoInfo.Lines.Assign(inText)
+  else
+  begin
+    memoInfo.Lines.Clear;
+    memoInfo.Lines.Add('No Information Found');
+  end;
+
+  if not memoInfo.Visible then
+  begin
+    memoInfo.Height := ClientHeight * 2 div 5;
+    memoInfo.Visible := True;
+    //make sure the splitter sits directly above the memo.
+    SplitInfo.Top := memoInfo.Top - SplitInfo.Height;
+    SplitInfo.Visible := True;
+  end;
+
+  //always start at the top of the text.
+  memoInfo.SelStart := 0;
+  memoInfo.Perform(EM_SCROLLCARET, 0, 0);
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TtabThumbBrowser.HideInfoText();
+begin
+  SplitInfo.Visible := False;
+  memoInfo.Visible := False;
+  memoInfo.Lines.Clear;
+end;
 
 procedure TtabThumbBrowser.FormCreate(Sender: TObject);
 begin

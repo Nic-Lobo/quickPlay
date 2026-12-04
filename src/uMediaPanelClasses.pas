@@ -38,6 +38,7 @@ type
     _DefaultFolderImg : TJMediaFolderImg;
 
     procedure AddPanel(fclass : TFormClass; NewTag : Integer; Caption : String);
+    procedure PopulateInfoText(Sys : TJMediaSystem; TabIndex : Integer; useTab : TTabSheet);
 
     //Functions for properties
     Function GetSystem(Index : Integer) : TJMediaSystem;
@@ -87,8 +88,8 @@ type
 
 implementation
 
-uses Controls, IniFiles, JCLStrings, ftabImageViewer, ftabTextOnly,
-  ftabThumbBrowser, ftabQuickPlay, ftabSysEmu;
+uses Controls, IniFiles, Graphics, JCLStrings, ftabImageViewer, ftabTextOnly,
+  ftabThumbBrowser, ftabQuickPlay, ftabSysEmu, uMediaTabClass;
 
 {-----------------------------------------------------------------------------}
 
@@ -671,8 +672,83 @@ begin
     //get the system first.
     SystemIndex := SystemIndexOf(_CacheEmu.System);
     if SystemIndex <> -1 then
+    begin
       TJMediaSystem(_Systems[SystemIndex]).Tabs[TabIndex].PopulateTab(_pgc.Pages[ActiveTab], _CacheROM, Self._CfgDir);
+      PopulateInfoText(TJMediaSystem(_Systems[SystemIndex]), TabIndex, _pgc.Pages[ActiveTab]);
+    end;
 
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// Image and thumbnail tabs can show the text of another (text) tab below the
+// images, eg the game info from a dat file.  The text tab doesn't need to be
+// enabled itself.
+procedure TJMediaSearch.PopulateInfoText(Sys : TJMediaSystem; TabIndex : Integer; useTab : TTabSheet);
+var
+  MediaTab : TJMediaTab;
+  InfoIndex, i : Integer;
+  InfoText : TStringList;
+  TmpTab : TJMediaTab;
+  InfoFont : TFont;
+  HasInfo : Boolean;
+begin
+  if (useTab = nil) or (useTab.ControlCount = 0) then
+    Exit;
+
+  MediaTab := Sys.Tabs[TabIndex];
+  if not (MediaTab.TabType in [jtabImages, jtabThumbnail]) then
+    Exit;
+
+  HasInfo := False;
+  InfoFont := nil;
+  InfoText := TStringList.Create;
+  try
+    if (MediaTab.InfoTab <> '') and (_CacheROM <> nil) then
+    begin
+      InfoIndex := Sys.IndexOf(MediaTab.InfoTab);
+      if (InfoIndex <> -1) and (InfoIndex <> TabIndex) then
+      begin
+        HasInfo := Sys.Tabs[InfoIndex].GetInfoText(InfoText, _CacheROM, _CfgDir);
+        InfoFont := Sys.Tabs[InfoIndex].TextOpt;
+      end
+      else if InfoIndex = -1 then
+      begin
+        //the text tab was never configured for this system: use its default
+        //type, which reads the default dat file from the settings dir.
+        for i := 0 to High(_TabArray) do
+          if JCLStrings.StrCompare(_TabArray[i].Name, MediaTab.InfoTab) = 0 then
+          begin
+            TmpTab := TJMediaTab.Create;
+            try
+              TmpTab.TabType := _TabArray[i].DefaultType;
+              HasInfo := TmpTab.GetInfoText(InfoText, _CacheROM, _CfgDir);
+            finally
+              FreeAndNil(TmpTab);
+            end;
+            Break;
+          end;
+      end;
+    end;
+
+
+    if useTab.Controls[0] is TtabImageViewer then
+    begin
+      if HasInfo then
+        TtabImageViewer(useTab.Controls[0]).ShowInfoText(InfoText, InfoFont)
+      else
+        TtabImageViewer(useTab.Controls[0]).HideInfoText;
+    end
+    else if useTab.Controls[0] is TtabThumbBrowser then
+    begin
+      if HasInfo then
+        TtabThumbBrowser(useTab.Controls[0]).ShowInfoText(InfoText, InfoFont)
+      else
+        TtabThumbBrowser(useTab.Controls[0]).HideInfoText;
+    end;
+  finally
+    FreeAndNil(InfoText);
   end;
 end;
 

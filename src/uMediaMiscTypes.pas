@@ -68,6 +68,31 @@ type
                          jtnWindows = 1,
                          jtnNone = 2);
 
+//returns the name of the dat file (without extension) a text tab type reads,
+//or '' if the tab type isn't a dat/text tab.
+function JTabDatName(TabType : TJTabType) : String;
+function JTabIsText(TabType : TJTabType) : Boolean;
+
 implementation
+
+function JTabDatName(TabType : TJTabType) : String;
+begin
+  case TabType of
+    jtabMameInfo     : Result := 'mameinfo';
+    jtabMameHistory  : Result := 'history';
+    jtabMameCommand  : Result := 'command';
+    jtabMameGameInit : Result := 'gameinit';
+    jtabMameMessInfo : Result := 'messinfo';
+    jtabMameStory    : Result := 'story';
+    jtabMameSysinfo  : Result := 'sysinfo';
+  else
+    Result := '';
+  end;
+end;
+
+function JTabIsText(TabType : TJTabType) : Boolean;
+begin
+  Result := JTabDatName(TabType) <> '';
+end;
 
 end.

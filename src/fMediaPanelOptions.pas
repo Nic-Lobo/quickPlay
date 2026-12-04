@@ -73,6 +73,10 @@ type
     GrpAutoMove: TGroupBox;
     TxtTimePerTab: TSpinEdit;
     ChkAutoMoveThroughTabs: TCheckBox;
+    TabInfoConfig: TTabSheet;
+    lblInfoTab: TLabel;
+    lblInfoHint: TLabel;
+    CmbInfoTab: TComboBox;
     procedure BtnAddCompressClick(Sender: TObject);
     procedure VTTabsCompareNodes(Sender: TBaseVirtualTree; Node1,
       Node2: PVirtualNode; Column: TColumnIndex; var Result: Integer);
@@ -120,6 +124,7 @@ type
     procedure LoadTabConfig(Tab : PTabRec);
     procedure SaveTabConfig();
     procedure UpdateTextFont(WithFont : TFont);
+    procedure LoadInfoTabChoices(CurrentTab : String; Selected : String);
   public
     { Public declarations }
     Property MS : TJMediaSearch read _ms write _ms;
@@ -231,6 +236,8 @@ begin
       TxtImageSlideTime.Value := 5;
       ChkShowControlBar.Checked := True;
 
+      LoadInfoTabChoices(MediaTab.Caption, '');
+
       updateTextFont(MediaTab.TextOpt);
     end;
   end
@@ -270,6 +277,8 @@ begin
       TxtImageSlideTime.Value := MediaTab.ImageOpt.SlideShowTimeout;
       ChkShowControlBar.Checked := MediaTab.ImageOpt.ShowControlBar;
 
+      LoadInfoTabChoices(MediaTab.Caption, MediaTab.InfoTab);
+
       updateTextFont(MediaTab.TextOpt);
     end;
   end;
@@ -305,6 +314,55 @@ begin
     SlideShowEnabled := ChkEnableSlideShow.Checked;
     SlideShowTimeout := TxtImageSlideTime.Value;
     ShowControlBar := ChkShowControlBar.Checked;
+  end;
+
+  //item 0 is '(none)'
+  if CmbInfoTab.ItemIndex > 0 then
+    MediaTab.InfoTab := CmbInfoTab.Items[CmbInfoTab.ItemIndex]
+  else
+    MediaTab.InfoTab := '';
+end;
+
+{-----------------------------------------------------------------------------}
+
+// fills the 'Info' combo with all text tabs (dat file tabs) the selected system
+// could use, so their text can be shown below the images of this tab.
+procedure TFrmMediaPanelOptions.LoadInfoTabChoices(CurrentTab : String; Selected : String);
+var
+  i, SysTabIndex : Integer;
+  TabType : TJTabType;
+begin
+  CmbInfoTab.Items.BeginUpdate;
+  try
+    CmbInfoTab.Items.Clear;
+    CmbInfoTab.Items.Add('(none)');
+
+    for i := 0 to MS.TabCount-1 do
+    begin
+      if JCLStrings.StrCompare(MS.Tabs[i].Name, CurrentTab) = 0 then
+        continue;
+
+      //use the type configured for this system if there is one, else the default type.
+      SysTabIndex := MS.Systems[_SelectedSystem].IndexOf(MS.Tabs[i].Name);
+      if SysTabIndex <> -1 then
+        TabType := MS.Systems[_SelectedSystem].Tabs[SysTabIndex].TabType
+      else
+        TabType := MS.Tabs[i].DefaultType;
+
+      if JTabIsText(TabType) then
+        CmbInfoTab.Items.Add(MS.Tabs[i].Name);
+    end;
+
+    //keep a saved choice visible even if that tab has since changed type.
+    if (Selected <> '') and (CmbInfoTab.Items.IndexOf(Selected) = -1) then
+      CmbInfoTab.Items.Add(Selected);
+
+    if Selected <> '' then
+      CmbInfoTab.ItemIndex := CmbInfoTab.Items.IndexOf(Selected)
+    else
+      CmbInfoTab.ItemIndex := 0;
+  finally
+    CmbInfoTab.Items.EndUpdate;
   end;
 end;
 

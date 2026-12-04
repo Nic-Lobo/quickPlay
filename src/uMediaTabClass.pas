@@ -16,6 +16,7 @@ type
     _TabType : TJTabType;
     _SearchInROMPath : Boolean;
     _MAMEUseParentForSearch : Boolean;
+    _InfoTab : String; //caption of a text tab whose text is shown below the images ('' = off)
 
     _ThumbOpt : TJTabThumbNailOpt;
     _ImagesOpt : TJTabImagesOpt;
@@ -31,6 +32,8 @@ type
 
     procedure PopulateTab(useTab : TTabSheet; ROMObj : TQPROM; SettingsPath : String);
     procedure MameDatLookup(DatType : String; useTab : TTabSheet; ROMObj : TQPROM; SettingsPath : String);
+    procedure GetDatText(DatType : String; Lines : TStrings; ROMObj : TQPROM; SettingsPath : String);
+    Function GetInfoText(Lines : TStrings; ROMObj : TQPROM; SettingsPath : String) : Boolean;
     Procedure SearchForFiles(withROM : TQPROM);
 
 
@@ -40,6 +43,7 @@ type
     Property Caption : String read _Caption write _Caption;
     Property Enabled : Boolean read _Enabled write _Enabled;
     Property FilesFound : TStringList read _Found write _Found;
+    Property InfoTab : String read _InfoTab write _InfoTab;
     Property MAMEuseParentForSearch : Boolean read _MAMEUseParentForSearch write _MAMEUseParentForSearch;
     Property Paths : TStringList read _Paths write _Paths;
     Property SearchInROMPath : Boolean read _SearchInROMPath write _SearchInROMPath;
@@ -259,54 +263,75 @@ end;
 
 {-----------------------------------------------------------------------------}
 
+// reads the entry for this ROM from a MAME style dat file (history.dat, mameinfo.dat,
+// or a custom dat added in the tab's media paths) into Lines.
+procedure TJMediaTab.GetDatText(DatType : String; Lines : TStrings; ROMObj : TQPROM; SettingsPath : String);
+var
+  pth,fileName : string;
+begin
+  Lines.Clear;
+  pth := SettingsPath ;   //default
+  fileName := DatType + '.dat';//default
+  if _Paths.Count > 0 then
+  begin
+    if (JCLStrings.Strcompare('.dat', ExtractFileExt(_Paths[0] )) =0 ) then
+    begin
+      fileName := ExtractFileName(_Paths[0]) ;   //load the specified dat file.
+      pth :=   ExtractFilePath(_Paths[0]);
+    end
+
+    // see notepad++ for reading zips "thumb browser"
+    // here is how its done, satisfy these vars.
+    //       zContents.Clear;
+    //       uQPCompObj.Compression.ListContentsOfFile(zContents, _Paths[i]);
+    //else if (JCLStrings.Strcompare('.zip', ExtractFileExt(_Paths[i] )) =0 ) then
+    //begin
+    // fileName := ExtractFileName(_Paths[i]) ;
+    // pth :=   ExtractFilePath(_Paths[i]);
+    //end
+
+    else
+      pth := _Paths[0] + '\';    //user pref
+  end;
+
+  if FileExists(pth + fileName) then
+    ROMObj.GetMAMEDatEntryFromFile(Lines, pth + fileName)
+  else
+  begin
+    Lines.Add( DatType + ' File not found.  You can download it from:');
+    Lines.Add('http://www.mameworld.info/mameinfo/');
+    Lines.Add('and then copy the file to the DATS directory');
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
 procedure TJMediaTab.MameDatLookup(DatType : String; useTab : TTabSheet; ROMObj : TQPROM; SettingsPath : String);
 var
-   TmpStrings : TStrings;
-  pth,fileName : string;
-  i : Integer;
+  TmpStrings : TStrings;
 begin
- begin
-      tmpStrings := TStringList.Create;
-      pth := SettingsPath ;   //defult
-      fileName := DatType + '.dat';//default
-      if _Paths.Count > 0 then
-      begin
-       if (JCLStrings.Strcompare('.dat', ExtractFileExt(_Paths[i] )) =0 ) then
-       begin
-        fileName := ExtractFileName(_Paths[i]) ;//default   //laod the specified dat file.
-        pth :=   ExtractFilePath(_Paths[i]);
-       end
-
-       // see notepad++ for reading zips "thumb browser"
-       // here is how its done, satisfy these vars.
-       //       zContents.Clear;
-       //       uQPCompObj.Compression.ListContentsOfFile(zContents, _Paths[i]);
-       //else if (JCLStrings.Strcompare('.zip', ExtractFileExt(_Paths[i] )) =0 ) then
-       //begin
-       // fileName := ExtractFileName(_Paths[i]) ;
-       // pth :=   ExtractFilePath(_Paths[i]);
-       //end
-
-       else
-        pth := _Paths[0] + '\';    //user pref
-      end;
-
-      try
-
-        if FileExists(pth + fileName) then
-          ROMObj.GetMAMEDatEntryFromFile(tmpStrings, pth + fileName)
-        else
-        begin
-          tmpStrings.Add( DatType + ' File not found.  You can download it from:');
-          tmpStrings.Add('http://www.mameworld.info/mameinfo/');
-          tmpStrings.Add('and then copy the file to the DATS directory');
-        end;
-        tTabTextOnly(useTab.Controls[0]).LoadText(tmpStrings, _TextOpt);
-      finally
-        FreeAndNil(tmpStrings);
-      end;
-    end;
+  tmpStrings := TStringList.Create;
+  try
+    GetDatText(DatType, tmpStrings, ROMObj, SettingsPath);
+    tTabTextOnly(useTab.Controls[0]).LoadText(tmpStrings, _TextOpt);
+  finally
+    FreeAndNil(tmpStrings);
+  end;
 end;
+
+{-----------------------------------------------------------------------------}
+
+// fills Lines with the text this tab would show for the ROM.  Returns False if
+// this tab isn't a text tab (so can't be used as an info source).
+Function TJMediaTab.GetInfoText(Lines : TStrings; ROMObj : TQPROM; SettingsPath : String) : Boolean;
+begin
+  Lines.Clear;
+  Result := JTabIsText(_TabType) and (ROMObj <> nil);
+  if Result then
+    GetDatText(JTabDatName(_TabType), Lines, ROMObj, SettingsPath);
+end;
+
+{-----------------------------------------------------------------------------}
 
 procedure TJMediaTab.PopulateTab(useTab : TTabSheet; ROMObj : TQPROM; SettingsPath : String);
 var

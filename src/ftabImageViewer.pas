@@ -14,6 +14,9 @@ type
     ImgNext: TImage;
     TimerImgs: TTimer;
     lblImageCount: TLabel;
+    PanImageArea: TPanel;
+    SplitInfo: TSplitter;
+    memoInfo: TMemo;
     procedure ImgBackClick(Sender: TObject);
     procedure ImgNextClick(Sender: TObject);
     procedure TimerImgsTimer(Sender: TObject);
@@ -27,6 +30,8 @@ type
     { Public declarations }
     ImageList : TStringList;
     procedure LoadImages(inFiles : TStrings; Opt : TJTabImagesOpt);
+    procedure ShowInfoText(inText : TStrings; useFont : TFont);
+    procedure HideInfoText();
   end;
 
 implementation
@@ -131,6 +136,48 @@ begin
       TimerImgs.Enabled := False;
   end;
 
+end;
+
+{-----------------------------------------------------------------------------}
+
+// shows text (eg game info from a dat file) in a memo below the images, like the
+// system/folder view does.  The splitter lets the user resize it.
+procedure TtabImageViewer.ShowInfoText(inText : TStrings; useFont : TFont);
+begin
+  if useFont <> nil then
+    memoInfo.Font.Assign(useFont);
+  memoInfo.ScrollBars := ssVertical;
+  memoInfo.WordWrap := True;
+
+  if Trim(inText.Text) <> '' then
+    memoInfo.Lines.Assign(inText)
+  else
+  begin
+    memoInfo.Lines.Clear;
+    memoInfo.Lines.Add('No Information Found');
+  end;
+
+  if not memoInfo.Visible then
+  begin
+    memoInfo.Height := ClientHeight * 2 div 5;
+    memoInfo.Visible := True;
+    //make sure the splitter sits directly above the memo.
+    SplitInfo.Top := memoInfo.Top - SplitInfo.Height;
+    SplitInfo.Visible := True;
+  end;
+
+  //always start at the top of the text.
+  memoInfo.SelStart := 0;
+  memoInfo.Perform(EM_SCROLLCARET, 0, 0);
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TtabImageViewer.HideInfoText();
+begin
+  SplitInfo.Visible := False;
+  memoInfo.Visible := False;
+  memoInfo.Lines.Clear;
 end;
 
 {-----------------------------------------------------------------------------}

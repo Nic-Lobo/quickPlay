@@ -178,6 +178,9 @@ begin
           Ini.ReadBinaryStream(tabSection, tmpNames[i], tmpStream);
           tmpStream.Position := 0;
           TJMediaTab(_Tabs[NewIndex]).LoadFromStream(tmpStream);
+          //which text tab to show below the images. Kept outside of the tab's binary
+          //stream so older config files and older QuickPlay versions are unaffected.
+          TJMediaTab(_Tabs[NewIndex]).InfoTab := Ini.ReadString(cfgSection, 'InfoTab' + tmpNames[i], '');
           tmpStream.Clear;
         end;
 
@@ -201,6 +204,7 @@ var
   i : Integer;
   tmpStream : TMemoryStream;
   cfgSection, tabSection : String;
+  keyNames : TStringList;
 begin
 
   cfgSection := _Caption+'-CFG';
@@ -224,12 +228,25 @@ begin
   if Ini.SectionExists(tabSection) then
     Ini.EraseSection(tabSection);
 
+  //remove old 'InfoTab' keys, the tabs may have been reordered or deleted.
+  keyNames := TStringList.Create;
+  try
+    Ini.ReadSection(cfgSection, keyNames);
+    for i := 0 to keyNames.Count-1 do
+      if Pos('InfoTab', keyNames[i]) = 1 then
+        Ini.DeleteKey(cfgSection, keyNames[i]);
+  finally
+    FreeAndNil(keyNames);
+  end;
+
   tmpStream := TMemoryStream.Create;
   try
 
     for i := 0 to _Tabs.Count-1 do
     begin
       TJMediaTab(_Tabs[i]).SaveToStream(tmpStream);
+      if TJMediaTab(_Tabs[i]).InfoTab <> '' then
+        Ini.WriteString(cfgSection, 'InfoTab' + IntToStr(i), TJMediaTab(_Tabs[i]).InfoTab);
       tmpStream.Position := 0;
       Ini.WriteBinaryStream(tabSection, IntToStr(i), tmpStream);
       tmpStream.Clear;

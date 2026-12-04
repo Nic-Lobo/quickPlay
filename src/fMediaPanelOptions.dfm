@@ -750,6 +750,38 @@ object FrmMediaPanelOptions: TFrmMediaPanelOptions
                 OnClick = BtnFontChangeClick
               end
             end
+            object TabInfoConfig: TTabSheet
+              Caption = 'Info'
+              object lblInfoTab: TLabel
+                Left = 10
+                Top = 10
+                Width = 470
+                Height = 17
+                AutoSize = False
+                Caption = 'Show the text of this tab below the images:'
+              end
+              object lblInfoHint: TLabel
+                Left = 10
+                Top = 76
+                Width = 470
+                Height = 72
+                AutoSize = False
+                Caption = 
+                  'Only for Images/Slideshow and Thumbnail tabs. Choose a text tab ' +
+                  '(eg your game info or history dat tab). It does not need to be ' +
+                  'enabled itself, and its font is used for the text.'
+                WordWrap = True
+              end
+              object CmbInfoTab: TComboBox
+                Left = 10
+                Top = 36
+                Width = 300
+                Height = 25
+                Style = csDropDownList
+                ItemHeight = 17
+                TabOrder = 0
+              end
+            end
           end
           object GrpPaths: TGroupBox
             Left = 11
