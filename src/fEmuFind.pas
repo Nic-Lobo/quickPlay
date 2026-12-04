@@ -17,7 +17,7 @@ interface
 uses
   Windows, SysUtils, Classes, Controls, Forms, Dialogs,
   StdCtrls, Buttons, ComCtrls,Contnrs, Graphics,
-  VirtualTrees, FindFile, JvBaseDlg, JvBrowseFolder,
+  VirtualTrees, VirtualTrees.Types, FindFile, JvBaseDlg, JvBrowseFolder,
   JvCombobox, JvDriveCtrls, JvComponent, JvExStdCtrls, uEmu, Mask,
   JvExMask, JvToolEdit, ExtCtrls, JvComponentBase, fJWinFontForm;
 
@@ -68,7 +68,7 @@ type
     procedure BtnOKClick(Sender: TObject);
     procedure VTEFindGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure VTEFindCompareNodes(Sender: TBaseVirtualTree; Node1,
       Node2: PVirtualNode; Column: TColumnIndex; var Result: Integer);
     procedure VTEFindHeaderClick(Sender: TVTHeader; HitInfo: TVTHeaderHitInfo);
@@ -77,12 +77,12 @@ type
       Node: PVirtualNode; var InitialStates: TVirtualNodeInitStates);
     procedure VTdatsGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure FormCreate(Sender: TObject);
     procedure VTEFindEditing(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; var Allowed: Boolean);
     procedure VTEFindNewText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; NewText: WideString);
+      Column: TColumnIndex; NewText: string);
     procedure VTEFindFreeNode(Sender: TBaseVirtualTree;
       Node: PVirtualNode);
     procedure VTEFindExit(Sender: TObject);
@@ -510,7 +510,7 @@ end;
 
 procedure TEmuFinder.VTEFindGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 var
   data : TQPEmu;
 begin
@@ -590,7 +590,7 @@ begin
 end;
 
 procedure TEmuFinder.VTEFindNewText(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; NewText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; NewText: string);
 begin
   If (Node <> nil) and (NewText <> '') then
     TQPEmu(GetObject(sender, node)).name := NewText;
@@ -626,7 +626,7 @@ end;
 
 procedure TEmuFinder.VTdatsGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   if node <> nil then
     CellText := ExtractFileName(ChangeFileExt(DatFileList[Node.Index], ''));

@@ -15,7 +15,7 @@ interface
 
 uses
   Windows, Forms, ImgList, Controls, Dialogs, StdCtrls, Contnrs,
-  Classes, SysUtils, Graphics, VirtualTrees, uEmu, uEmuList, uQPVTEditor,
+  Classes, SysUtils, Graphics, VirtualTrees, VirtualTrees.Types, uEmu, uEmuList, uQPVTEditor,
   ExtCtrls, GraphicEx, ComCtrls, Mask, JvExMask, JvToolEdit, uQPMiscTypes,
   fParamVars, fJWinFontForm;
 
@@ -69,7 +69,7 @@ type
       Node: PVirtualNode; var InitialStates: TVirtualNodeInitStates);
     procedure VTEmusGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure VTEmusInitChildren(Sender: TBaseVirtualTree;
       Node: PVirtualNode; var ChildCount: Cardinal);
     procedure VTEmusGetImageIndex(Sender: TBaseVirtualTree;
@@ -94,7 +94,7 @@ type
       Node: PVirtualNode; var ChildCount: Cardinal);
     procedure VTEmuOptGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure VTEmuOptGetImageIndex(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Kind: TVTImageKind; Column: TColumnIndex;
       var Ghosted: Boolean; var ImageIndex: Integer);
@@ -104,7 +104,7 @@ type
     procedure VTEmuOptEditing(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; var Allowed: Boolean);
     procedure VTEmuOptNewText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; NewText: WideString);
+      Column: TColumnIndex; NewText: string);
     procedure VTEmuOptExit(Sender: TObject);
     procedure BtnOKClick(Sender: TObject);
     procedure VTEmuOptPaintText(Sender: TBaseVirtualTree;
@@ -584,7 +584,7 @@ end;
 
 procedure TFrmEmuDlg.VTEmusGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 var
   CurSys : TQPSystem;
 begin
@@ -936,7 +936,7 @@ end;
 
 procedure TFrmEmuDlg.VTEmuOptGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 var
   Phead : Pointer;
   Header : TQPEmuOptHead;
@@ -1082,7 +1082,7 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TFrmEmuDlg.VTEmuOptNewText(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; NewText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; NewText: string);
 var
   Opt : TQPEmuOption;
   PStr : PString;

@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Controls, Forms, Buttons, ComCtrls,
-  StdCtrls, ActnList, ImgList, Menus, ExtCtrls, VirtualTrees, uRom, Contnrs, uRomList,
+  StdCtrls, ActnList, ImgList, Menus, ExtCtrls, VirtualTrees, VirtualTrees.Types, uRom, Contnrs, uRomList,
   Dialogs, fJWinFontForm;
 
 type
@@ -52,16 +52,16 @@ type
     procedure ActAddFavExecute(Sender: TObject);
     procedure VTfindGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure VTfindCompareNodes(Sender: TBaseVirtualTree; Node1,
       Node2: PVirtualNode; Column: TColumnIndex; var Result: Integer);
     procedure VTfindHeaderClick(Sender: TVTHeader; Column: TColumnIndex;
       Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure VTfindGetHint(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; var LineBreakStyle: TVTTooltipLineBreakStyle; var HintText: WideString);
+      Column: TColumnIndex; var LineBreakStyle: TVTTooltipLineBreakStyle; var HintText: string);
     procedure VTfindIncrementalSearch(Sender: TBaseVirtualTree;
-      Node: PVirtualNode; const SearchText: WideString;
+      Node: PVirtualNode; const SearchText: string;
       var Result: Integer);
     procedure FormCreate(Sender: TObject);
     procedure VTQueryEditing(Sender: TBaseVirtualTree; Node: PVirtualNode;
@@ -72,9 +72,9 @@ type
       Node: PVirtualNode; Column: TColumnIndex);
     procedure VTQueryGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure VTQueryNewText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; NewText: WideString);
+      Column: TColumnIndex; NewText: string);
     procedure BtnAddClick(Sender: TObject);
     procedure BtnDelClick(Sender: TObject);
     procedure VTQueryFreeNode(Sender: TBaseVirtualTree;
@@ -483,7 +483,7 @@ end;
 
 procedure TFindForm.VTfindGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 var
   ROM : TQPROM;
 begin
@@ -566,7 +566,7 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TFindForm.VTfindGetHint(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; var LineBreakStyle: TVTTooltipLineBreakStyle; var HintText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; var LineBreakStyle: TVTTooltipLineBreakStyle; var HintText: string);
 var
   ROm : TQPRom;
 begin
@@ -583,14 +583,14 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TFindForm.VTfindIncrementalSearch(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; const SearchText: WideString; var Result: Integer);
+  Node: PVirtualNode; const SearchText: string; var Result: Integer);
 var
   sCompare1, sCompare2 : string;
-  DisplayText : WideString;
+  DisplayText : string;
 
 begin
      VTFind.IncrementalSearchDirection := sdForward;
-     // Note: This code requires a proper Unicode/WideString comparation routine which I did not want to link here for
+     // Note: This code requires a proper Unicode/string comparation routine which I did not want to link here for
      // size and clarity reasons. For now strings are (implicitely) converted to ANSI to make the comparation work.
      // Search is not case sensitive.
       VTFindGetText( Sender, Node, 0 {Column}, ttNormal, DisplayText );
@@ -634,7 +634,7 @@ end;
 
 procedure TFindForm.VTQueryGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   if Node <> nil then
   begin
@@ -649,7 +649,7 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TFindForm.VTQueryNewText(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; NewText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; NewText: string);
 begin
   if (Node <> nil) and( Column = 2) then
     TQPQuery(GetObject(Sender, Node)).Filter := NewText;

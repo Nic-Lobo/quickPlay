@@ -11,7 +11,7 @@ unit fColumns;
 interface
 
 uses
-  Windows, SysUtils, Classes, Controls, Forms, StdCtrls, VirtualTrees,
+  Windows, SysUtils, Classes, Controls, Forms, StdCtrls, VirtualTrees, VirtualTrees.Types,
   fjWinFontForm;
 
 type
@@ -26,7 +26,7 @@ type
       Node: PVirtualNode; var InitialStates: TVirtualNodeInitStates);
     procedure VTColGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure BtnResetClick(Sender: TObject);
   private
     { Private declarations }
@@ -97,7 +97,7 @@ end;
 
 procedure TFrmColumn.VTColGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   CellText := MainFrm.VTRoms.Header.Columns.Items[Node.Index].Text;
 end;

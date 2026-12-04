@@ -39,7 +39,7 @@ type
 
 implementation
 
-uses fMain, ShellAPI, Clipbrd, VirtualTrees;
+uses fMain, ShellAPI, Clipbrd, VirtualTrees, VirtualTrees.Types;
 
 {$R *.dfm}
 
@@ -51,7 +51,7 @@ end;
 procedure TAboutBox.FormCreate(Sender: TObject);
 begin
   Version.Caption := QPVer;
-  lblVTVer.Caption := VirtualTrees.VTVersion;
+  lblVTVer.Caption := 'VirtualTreeView (JAM Software)'; // VTVersion no longer exists in current VirtualTreeView
 end;
 
 procedure TAboutBox.LblLinkMouseDown(Sender: TObject; Button: TMouseButton;

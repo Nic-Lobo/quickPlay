@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Controls, Forms, Dialogs,
-  StdCtrls, Buttons, VirtualTrees, uRomList, uQPMiscTypes,
+  StdCtrls, Buttons, VirtualTrees, VirtualTrees.Types, uRomList, uQPMiscTypes,
   fjWinFontForm;
 
 type

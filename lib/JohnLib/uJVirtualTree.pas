@@ -2,7 +2,7 @@ Unit uJVirtualTree;
 
 interface
 
-uses SysUtils, VirtualTrees, Graphics, IniFiles;
+uses SysUtils, VirtualTrees, VirtualTrees.Types, Graphics, IniFiles;
 
   procedure SetObject(Tree: TBaseVirtualTree; Node: PVirtualNode; Obj: TObject);
   function GetObject(Tree: TBaseVirtualTree; Node: PVirtualNode): TObject;

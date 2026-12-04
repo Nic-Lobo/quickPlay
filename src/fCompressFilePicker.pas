@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
-  Dialogs, StdCtrls, VirtualTrees, fjWinFontForm;
+  Dialogs, StdCtrls, VirtualTrees, VirtualTrees.Types, fjWinFontForm;
 
 type
   TFrmCompressPicker = class(TJWinFontForm)
@@ -19,7 +19,7 @@ type
     procedure FormDestroy(Sender: TObject);
     procedure VTFilesGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure BtnOKClick(Sender: TObject);
     procedure FormShow(Sender: TObject);
   private
@@ -190,7 +190,7 @@ end;
 
 procedure TFrmCompressPicker.VTFilesGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   if Node <> nil then
     CellText := _FileList[Node.index];

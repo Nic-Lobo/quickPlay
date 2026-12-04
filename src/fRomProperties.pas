@@ -3,7 +3,7 @@ unit fRomProperties;
 interface
 
 uses
-  Windows, SysUtils, Classes, Controls, Forms, VirtualTrees, Graphics,  
+  Windows, SysUtils, Classes, Controls, Forms, VirtualTrees, VirtualTrees.Types, Graphics,  
   Dialogs, StdCtrls, Buttons, Grids, ValEdit, uRomList, uRom, ComCtrls, Contnrs,
   JvExStdCtrls, JvButton, JvCtrls, fJWinFontForm;
 
@@ -38,15 +38,15 @@ type
       Column: TColumnIndex; var Allowed: Boolean);
     procedure VTDataGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure VTDataCreateEditor(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Column: TColumnIndex; out EditLink: IVTEditLink);
     procedure VTDataNewText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; NewText: WideString);
+      Column: TColumnIndex; NewText: string);
     procedure FormDestroy(Sender: TObject);
     procedure VTIPSGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure VTIPSInitNode(Sender: TBaseVirtualTree; ParentNode,
       Node: PVirtualNode; var InitialStates: TVirtualNodeInitStates);
     procedure VTIPSEditing(Sender: TBaseVirtualTree; Node: PVirtualNode;
@@ -56,7 +56,7 @@ type
     procedure VTIPSFocusChanged(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Column: TColumnIndex);
     procedure VTIPSNewText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; NewText: WideString);
+      Column: TColumnIndex; NewText: string);
     procedure BtnIPSAddClick(Sender: TObject);
     procedure BtnIPSinvalidClick(Sender: TObject);
     procedure BtnIPSDeleteClick(Sender: TObject);
@@ -379,7 +379,7 @@ end;
 
 procedure TFrmRomProp.VTDataGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
 
   if TextType = ttNormal then
@@ -446,7 +446,7 @@ end;
 {------------------------------------------------------------------------------}
 
 procedure TFrmRomProp.VTDataNewText(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; NewText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; NewText: string);
 begin
   if Node <> nil then
 
@@ -543,7 +543,7 @@ end;
 
 procedure TFrmRomProp.VTIPSGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   Case Column of
     0 : CellText := '';
@@ -615,7 +615,7 @@ end;
 {------------------------------------------------------------------------------}
 
 procedure TFrmRomProp.VTIPSNewText(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; NewText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; NewText: string);
 begin
   Case Column of
     1 : _ROM.IPS[Node.Index-1].IPSname := NewText;

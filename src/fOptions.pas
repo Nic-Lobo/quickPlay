@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, Sysutils, Classes, Controls, Forms, graphics,
-  Dialogs, StdCtrls, Buttons, ExtCtrls, ComCtrls, VirtualTrees,
+  Dialogs, StdCtrls, Buttons, ExtCtrls, ComCtrls, VirtualTrees, VirtualTrees.Types,
   Mask, GraphicEX, JvExMask, JvSpin, Spin, Menus, fJWinFontForm;
                       
 type

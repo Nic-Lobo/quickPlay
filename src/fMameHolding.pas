@@ -33,7 +33,7 @@ var
 
 implementation
 
-uses fMain, ShellAPI, Clipbrd, VirtualTrees;
+uses fMain, ShellAPI, Clipbrd, VirtualTrees, VirtualTrees.Types;
 
 {$R *.dfm}
 

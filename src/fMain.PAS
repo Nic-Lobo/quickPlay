@@ -66,7 +66,7 @@ interface
 uses Windows, Classes, SysUtils, Graphics, Controls, Forms,
      Dialogs, Menus, ComCtrls, StdActns, ActnList, ImgList,
      activeX, ExtCtrls, StdCtrls,  Contnrs, GraphicEX,
-     VirtualTrees, uSettings, JvComponent, Messages,
+     VirtualTrees, VirtualTrees.Types, uSettings, JvComponent, Messages,
      JvTrayIcon, JvDragDrop, JvAppInst, ToolWin,
      uQPDir, uRomList, uEmuList, uRom, uEmu, uJCompression, ujprocesses,
      uToolList, uMediaPanelClasses,uMediaTabClass, uQPMiscTypes, JvComponentBase,
@@ -395,7 +395,7 @@ type
     procedure actEditCfgEmuTreeExecute(Sender: TObject);
     procedure actDeleteSearchExecute(Sender: TObject);
     procedure VTSearchesNewText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; NewText: WideString);
+      Column: TColumnIndex; NewText: string);
     procedure VTSearchesEditing(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; var Allowed: Boolean);
     procedure VTSearchesExit(Sender: TObject);
@@ -409,7 +409,7 @@ type
       Node: PVirtualNode; Kind: TVTImageKind; Column: TColumnIndex;
       var Ghosted: Boolean; var ImageIndex: Integer);
     procedure VTSearchesGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; TextType: TVSTTextType; var CellText: WideString);
+      Column: TColumnIndex; TextType: TVSTTextType; var CellText: string);
     procedure MnuSearchSideBarClick(Sender: TObject);
     procedure actMediaOptionsExecute(Sender: TObject);
     procedure actAppearanceOptionsExecute(Sender: TObject);
@@ -450,7 +450,7 @@ type
       var Ghosted: Boolean; var ImageIndex: Integer);
     procedure VTRomsGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure ActRomPropExecute(Sender: TObject);
     procedure ActColumnsExecute(Sender: TObject);
     procedure ActEFindEditExecute(Sender: TObject);
@@ -463,10 +463,10 @@ type
     procedure ActMirrorExecute(Sender: TObject);
     procedure IPSMenuClick(Sender: TObject);
     procedure VTRomsIncrementalSearch(Sender: TBaseVirtualTree;
-      Node: PVirtualNode; const SearchText: WideString;
+      Node: PVirtualNode; const SearchText: string;
       var Result: Integer);
     procedure VTRomsGetHint(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; var LineBreakStyle: TVTTooltipLineBreakStyle; var HintText: WideString);
+      Column: TColumnIndex; var LineBreakStyle: TVTTooltipLineBreakStyle; var HintText: string);
     procedure VTdirInitNode(Sender: TBaseVirtualTree; ParentNode,
       Node: PVirtualNode; var InitialStates: TVirtualNodeInitStates);
     procedure VTdirInitChildren(Sender: TBaseVirtualTree;
@@ -476,9 +476,9 @@ type
       var Ghosted: Boolean; var ImageIndex: Integer);
     procedure VTdirGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure VTdirGetHint(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; var LineBreakStyle: TVTTooltipLineBreakStyle; var HintText: WideString);
+      Column: TColumnIndex; var LineBreakStyle: TVTTooltipLineBreakStyle; var HintText: string);
     procedure VTdirGetPopupMenu(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Column: TColumnIndex; const P: TPoint;
       var AskParent: Boolean; var PopupMenu: TPopupMenu);
@@ -501,7 +501,7 @@ type
     procedure VTdirEditing(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; var Allowed: Boolean);
     procedure VTdirNewText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; NewText: WideString);
+      Column: TColumnIndex; NewText: string);
     procedure VTRomsKeyDown(Sender: TObject; var Key: Word;
       Shift: TShiftState);
     procedure VTdirKeyDown(Sender: TObject; var Key: Word;
@@ -509,7 +509,7 @@ type
     procedure VTRomsEditing(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; var Allowed: Boolean);
     procedure VTRomsNewText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; NewText: WideString);
+      Column: TColumnIndex; NewText: string);
     procedure VTRomsCreateEditor(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Column: TColumnIndex; out EditLink: IVTEditLink);
     procedure ActMergedScanExecute(Sender: TObject);
@@ -537,7 +537,7 @@ type
       Node: PVirtualNode; var InitialStates: TVirtualNodeInitStates);
     procedure VTEmusGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure ChkEmuBySysClick(Sender: TObject);
     procedure VTEmusInitChildren(Sender: TBaseVirtualTree;
       Node: PVirtualNode; var ChildCount: Cardinal);
@@ -573,7 +573,7 @@ type
       var Ghosted: Boolean; var ImageIndex: Integer);
     procedure vtToolsGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure ActUtilityDeleteExecute(Sender: TObject);
     procedure ActUtilityNewExecute(Sender: TObject);
     procedure ActUtilityEditExecute(Sender: TObject);
@@ -4437,7 +4437,7 @@ end;
 
 procedure TMainFrm.VTRomsGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 var
   ROM : TQPRom;
   Emu : TQPEmu;
@@ -4461,7 +4461,7 @@ begin
  14 - Parameter Mode
 }
   // A handler for the OnGetText event is always needed as it provides the tree with the string data to display.
-  // Note that we are always using WideString.
+  // Note that we are always using string.
   if Node = nil then
     exit;
 
@@ -4740,14 +4740,14 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TMainFrm.VTRomsIncrementalSearch(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; const SearchText: WideString; var Result: Integer);
+  Node: PVirtualNode; const SearchText: string; var Result: Integer);
 var
   sCompare1, sCompare2 : string;
-  DisplayText : WideString;
+  DisplayText : string;
 
 begin
      VTRoms.IncrementalSearchDirection := sdForward;
-     // Note: This code requires a proper Unicode/WideString comparation routine which I did not want to link here for
+     // Note: This code requires a proper Unicode/string comparation routine which I did not want to link here for
      // size and clarity reasons. For now strings are (implicitely) converted to ANSI to make the comparation work.
      // Search is not case sensitive.
       VTRomsGetText( Sender, Node, 0 {Column}, ttNormal, DisplayText );
@@ -4774,7 +4774,7 @@ end;
 
 procedure TMainFrm.VTRomsGetHint(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; var LineBreakStyle: TVTTooltipLineBreakStyle;
-  var HintText: WideString);
+  var HintText: string);
 var
   ROM : TQPRom;
 begin
@@ -4982,7 +4982,7 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TMainFrm.VTRomsNewText(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; NewText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; NewText: string);
 begin
   If (Node <> nil) and (Sender.GetNodeLevel(Node) = 0) then
   begin
@@ -5160,7 +5160,7 @@ end;
 
 procedure TMainFrm.VTdirGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   if node = nil then
     exit;
@@ -5181,7 +5181,7 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TMainFrm.VTdirGetHint(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; var LineBreakStyle: TVTTooltipLineBreakStyle; var HintText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; var LineBreakStyle: TVTTooltipLineBreakStyle; var HintText: string);
 Var
   CurFol : TQPDir;
 begin
@@ -5410,7 +5410,7 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TMainFrm.VTdirNewText(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; NewText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; NewText: string);
 var
   Parent, aNode : PVirtualNode;
   CurDir : TQPDir;
@@ -5606,7 +5606,7 @@ end;
 
 procedure TMainFrm.VTEmusGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 var
   CurSys : TQPSystem;
 begin
@@ -5824,7 +5824,7 @@ end;
 
 procedure TMainFrm.VTSearchesGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   CellText := SearchList.Names[Node.Index];
 end;
@@ -5882,7 +5882,7 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TMainFrm.VTSearchesNewText(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; NewText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; NewText: string);
 var
   NewName, OldPath, NewFullPath : String;
   Exists : Boolean;
@@ -5978,7 +5978,7 @@ end;
 
 procedure TMainFrm.vtToolsGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   if Node <> nil then
     CellText := TQPTool(GetObject(Sender, Node)).Name;

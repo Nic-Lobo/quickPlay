@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Controls, Forms,
-  StdCtrls, ExtCtrls, Buttons, VirtualTrees, activeX, uQPVTEditor,
+  StdCtrls, ExtCtrls, Buttons, VirtualTrees, VirtualTrees.Types, activeX, uQPVTEditor,
   fjWinFontForm;
 
 type
@@ -20,7 +20,7 @@ type
     procedure BtnDelClick(Sender: TObject);
     procedure VTFavGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure VTFavKeyDown(Sender: TObject; var Key: Word;
       Shift: TShiftState);
     procedure VTFavDragDrop(Sender: TBaseVirtualTree; Source: TObject;
@@ -35,7 +35,7 @@ type
     procedure VTFavCreateEditor(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Column: TColumnIndex; out EditLink: IVTEditLink);
     procedure VTFavNewText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; NewText: WideString);
+      Column: TColumnIndex; NewText: string);
     procedure VTFavEditing(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; var Allowed: Boolean);
     procedure VTFavFocusChanged(Sender: TBaseVirtualTree;
@@ -137,7 +137,7 @@ end;
 
 procedure TFavForm.VTFavGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 Var
   CurFav : TQPRom;
 begin
@@ -244,7 +244,7 @@ begin
 end;
 
 procedure TFavForm.VTFavNewText(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; NewText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; NewText: string);
 begin
   If (Node <> nil) and (NewText <> '') then
   begin

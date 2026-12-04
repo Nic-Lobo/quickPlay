@@ -2,7 +2,7 @@ unit uQPVTEditor;
 
 interface
 
-uses Controls, VirtualTrees, StdCtrls, Messages, Types, Classes, Windows,
+uses Controls, VirtualTrees, VirtualTrees.Types, StdCtrls, Messages, Types, Classes, Windows,
      uQPMiscTypes;
 
 type

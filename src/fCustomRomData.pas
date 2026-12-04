@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
-  Dialogs, ComCtrls, StdCtrls, VirtualTrees, Mask, JvExMask, JvToolEdit,
+  Dialogs, ComCtrls, StdCtrls, VirtualTrees, VirtualTrees.Types, Mask, JvExMask, JvToolEdit,
   fjWinFontForm;
 
 type
@@ -33,7 +33,7 @@ type
     procedure FormDestroy(Sender: TObject);
     procedure VTOptGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure BtnBeginClick(Sender: TObject);
     procedure VTOptInitNode(Sender: TBaseVirtualTree; ParentNode,
       Node: PVirtualNode; var InitialStates: TVirtualNodeInitStates);
@@ -86,7 +86,7 @@ end;
 
 procedure TFrmROMData.VTOptGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   CellText := _Options[Node.Index];
 end;

@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms,
-  VirtualTrees, StdCtrls, Contnrs, JvBaseDlg, JvBrowseFolder,
+  VirtualTrees, VirtualTrees.Types, StdCtrls, Contnrs, JvBaseDlg, JvBrowseFolder,
   ComCtrls, Dialogs, JvComponent, Mask, JvExMask, JvToolEdit, fJWinFontForm;
 
 type
@@ -42,7 +42,7 @@ type
       Node: PVirtualNode; var ChildCount: Cardinal);
     procedure VTscanGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure VTscanCreateEditor(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Column: TColumnIndex; out EditLink: IVTEditLink);
     procedure VTscanGetImageIndex(Sender: TBaseVirtualTree;
@@ -60,7 +60,7 @@ type
     procedure VTscanFreeNode(Sender: TBaseVirtualTree; Node: PVirtualNode);
     procedure VTscanExit(Sender: TObject);
     procedure VTscanNewText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; NewText: WideString);
+      Column: TColumnIndex; NewText: string);
     procedure TxtDirAfterDialog(Sender: TObject; var Name: String;
       var Action: Boolean);
     procedure TxtDirKeyDown(Sender: TObject; var Key: Word;
@@ -196,7 +196,7 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TRecursiveFrm.VTscanNewText(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; NewText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; NewText: string);
 
   Procedure RecursiveSet(aNode : PvirtualNode; Emu : String);
   begin
@@ -224,7 +224,7 @@ end;
 
 procedure TRecursiveFrm.VTscanGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   Case Column of
   0: CellText := TQPScanDir(GetObject(Sender, Node)).Name;

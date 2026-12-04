@@ -5,7 +5,7 @@ interface
 uses
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
   Dialogs, StdCtrls, Mask, JvExMask, JvSpin, ExtCtrls, ComCtrls, JvExStdCtrls,
-  JvButton, JvCtrls, VirtualTrees, uMediaPanelClasses, JvComponent, JvBaseDlg,
+  JvButton, JvCtrls, VirtualTrees, VirtualTrees.Types, uMediaPanelClasses, JvComponent, JvBaseDlg,
   JvBrowseFolder, Spin, JvToolEdit, activeX, uMediaMiscTypes, JvComponentBase,
   fJWinFontForm;
 
@@ -107,9 +107,9 @@ type
       var Ghosted: Boolean; var ImageIndex: Integer);
     procedure FormShow(Sender: TObject);
     procedure VTTabsGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; TextType: TVSTTextType; var CellText: WideString);
+      Column: TColumnIndex; TextType: TVSTTextType; var CellText: string);
     procedure VTSystemsGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; TextType: TVSTTextType; var CellText: WideString);
+      Column: TColumnIndex; TextType: TVSTTextType; var CellText: string);
     procedure VTTabsInitNode(Sender: TBaseVirtualTree; ParentNode,
       Node: PVirtualNode; var InitialStates: TVirtualNodeInitStates);
   private
@@ -481,7 +481,7 @@ end;
 
 procedure TFrmMediaPanelOptions.VTSystemsGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   if Node <> nil then
     CellText := MS.Systems[Node.Index].Caption;
@@ -514,7 +514,7 @@ end;
 
 procedure TFrmMediaPanelOptions.VTTabsGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 var
   Data : PTabRec;
 begin

@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Graphics, Controls, Forms,
-  Dialogs, StdCtrls, VirtualTrees, fJWinFontForm;
+  Dialogs, StdCtrls, VirtualTrees, VirtualTrees.Types, fJWinFontForm;
 
 type
   TFrmParamVars = class(TJWinFontForm)
@@ -14,7 +14,7 @@ type
       const TargetCanvas: TCanvas; Node: PVirtualNode; Column: TColumnIndex;
       TextType: TVSTTextType);
     procedure VTVarsGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; TextType: TVSTTextType; var CellText: WideString);
+      Column: TColumnIndex; TextType: TVSTTextType; var CellText: string);
     procedure FormDestroy(Sender: TObject);
     procedure FormCreate(Sender: TObject);
   private
@@ -69,7 +69,7 @@ end;
 
 procedure TFrmParamVars.VTVarsGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   if Node <> nil then
   begin

@@ -13,7 +13,7 @@ unit uSettings;
 
 interface
 
-uses SysUtils, Classes, StdCtrls, Dialogs, forms, graphics, Inifiles, VirtualTrees,
+uses SysUtils, Classes, StdCtrls, Dialogs, forms, graphics, Inifiles, VirtualTrees, VirtualTrees.Types,
      uQPMiscTypes;
 
 Type

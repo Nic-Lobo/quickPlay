@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Graphics, Controls, Forms,
-  Dialogs, StdCtrls, ComCtrls, Contnrs, FindFile, VirtualTrees,
+  Dialogs, StdCtrls, ComCtrls, Contnrs, FindFile, VirtualTrees, VirtualTrees.Types,
   IniFiles, fJWinFontForm;
 
 type
@@ -65,7 +65,7 @@ type
     procedure BtnScanClick(Sender: TObject);
     procedure VTMigrateGetText(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure VTMigrateGetImageIndex(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Kind: TVTImageKind; Column: TColumnIndex;
       var Ghosted: Boolean; var ImageIndex: Integer);
@@ -74,7 +74,7 @@ type
     procedure VTMigrateEditing(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Column: TColumnIndex; var Allowed: Boolean);
     procedure VTMigrateNewText(Sender: TBaseVirtualTree;
-      Node: PVirtualNode; Column: TColumnIndex; NewText: WideString);
+      Node: PVirtualNode; Column: TColumnIndex; NewText: string);
     procedure BtnOKClick(Sender: TObject);
     procedure VTMigrateFreeNode(Sender: TBaseVirtualTree;
       Node: PVirtualNode);
@@ -880,7 +880,7 @@ end;
 
 procedure TFrmMigrate.VTMigrateGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   if TextType = ttNormal then
     case Column of
@@ -961,7 +961,7 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TFrmMigrate.VTMigrateNewText(Sender: TBaseVirtualTree;
-  Node: PVirtualNode; Column: TColumnIndex; NewText: WideString);
+  Node: PVirtualNode; Column: TColumnIndex; NewText: string);
 var
   Prob : TQPProblem;
 begin

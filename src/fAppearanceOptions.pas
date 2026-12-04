@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms,
-  Dialogs, ExtDlgs, StdCtrls, ExtCtrls, VirtualTrees, ComCtrls, Contnrs, Spin,
+  Dialogs, ExtDlgs, StdCtrls, ExtCtrls, VirtualTrees, VirtualTrees.Types, ComCtrls, Contnrs, Spin,
   fjWinFontForm, JvBrowseFolder;
 
 type
@@ -65,13 +65,13 @@ type
       NewNode: PVirtualNode; OldColumn, NewColumn: TColumnIndex;
       var Allowed: Boolean);
     procedure VTTreesGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; TextType: TVSTTextType; var CellText: WideString);
+      Column: TColumnIndex; TextType: TVSTTextType; var CellText: string);
     procedure BtnColourDefaultsClick(Sender: TObject);
     procedure BtnImageFindClick(Sender: TObject);
     procedure BtnFontChangeClick(Sender: TObject);
     procedure BtnOKClick(Sender: TObject);
     procedure VTShowColsGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
-      Column: TColumnIndex; TextType: TVSTTextType; var CellText: WideString);
+      Column: TColumnIndex; TextType: TVSTTextType; var CellText: string);
     procedure FormCreate(Sender: TObject);
   private
     { Private declarations }
@@ -327,7 +327,7 @@ end;
 
 procedure TFrmAppearanceOptions.VTShowColsGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   CellText := MainFrm.VTRoms.Header.Columns.Items[Node.Index].Text;
 end;
@@ -453,7 +453,7 @@ end;
 
 procedure TFrmAppearanceOptions.VTTreesGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   if (Node <> nil) and (Column=0) then
     CellText := TJVTConfig(_Trees[Node.Index]).Caption;

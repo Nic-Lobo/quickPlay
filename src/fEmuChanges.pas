@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Controls, Forms, Graphics,
-  VirtualTrees, StdCtrls, Contnrs, fJWinFontForm;
+  VirtualTrees, VirtualTrees.Types, StdCtrls, Contnrs, fJWinFontForm;
 
 type
 
@@ -33,7 +33,7 @@ type
     procedure BtnOKClick(Sender: TObject);
     procedure VTChangesGetText(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure VTChangesPaintText(Sender: TBaseVirtualTree;
       const TargetCanvas: TCanvas; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType);
@@ -124,7 +124,7 @@ end;
 
 procedure TEmuChangeFrm.VTChangesGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
 
   CellText := TQPChange(GetObject(Sender, Node)).Description;

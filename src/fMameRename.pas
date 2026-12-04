@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Controls, Forms, Dialogs,
-  StdCtrls, ComCtrls, Buttons, ExtCtrls, VirtualTrees, uEmuList,
+  StdCtrls, ComCtrls, Buttons, ExtCtrls, VirtualTrees, VirtualTrees.Types, uEmuList,
   fJWinFontForm;
 
 type
@@ -26,7 +26,7 @@ type
     procedure FormShow(Sender: TObject);
     procedure VTmameGetText(Sender: TBaseVirtualTree; Node: PVirtualNode;
       Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
 
   private
@@ -106,7 +106,7 @@ end;
 
 procedure TDatReader.VTmameGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   Case Column of
     0: CellText := MameEmus[Node.Index].name;

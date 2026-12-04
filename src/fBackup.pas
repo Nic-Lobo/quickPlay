@@ -4,7 +4,7 @@ interface
 
 uses
   Windows, SysUtils, Classes, Graphics, Controls, Forms,
-  Dialogs, ComCtrls, StdCtrls, VirtualTrees, fjWinFontForm;
+  Dialogs, ComCtrls, StdCtrls, VirtualTrees, VirtualTrees.Types, fjWinFontForm;
 
 type
   TFrmBackup = class(TjWinFontForm)
@@ -27,7 +27,7 @@ type
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure VtRestoreGetText(Sender: TBaseVirtualTree;
       Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-      var CellText: WideString);
+      var CellText: string);
     procedure VtRestoreInitNode(Sender: TBaseVirtualTree; ParentNode,
       Node: PVirtualNode; var InitialStates: TVirtualNodeInitStates);
     procedure VtRestoreChange(Sender: TBaseVirtualTree;
@@ -144,7 +144,7 @@ end;
 
 procedure TFrmBackup.VtRestoreGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
-  var CellText: WideString);
+  var CellText: string);
 begin
   if Integer(Node.Index) < RestoreList.Count then
     CellText := ExtractFileName(RestoreList[Node.Index])
