@@ -118,6 +118,7 @@ type
     _ms : TJMediaSearch;
     _SelectedSystem : Integer;
     _SelectedTab : Integer;
+    _InfoTabNames : TStringList; //tab name for each entry of CmbInfoTab ('' = none)
     procedure SetEnabledTabs();
     procedure LoadSystemConfig();
     procedure SaveSystemConfig();
@@ -126,6 +127,7 @@ type
     procedure UpdateTextFont(WithFont : TFont);
     procedure LoadInfoTabChoices(CurrentTab : String; Selected : String);
   public
+    destructor Destroy; override;
     { Public declarations }
     Property MS : TJMediaSearch read _ms write _ms;
   end;
@@ -318,8 +320,9 @@ begin
   MediaTab.ImageOpt := ImageOpt;
 
   //item 0 is '(none)'
-  if CmbInfoTab.ItemIndex > 0 then
-    MediaTab.InfoTab := CmbInfoTab.Items[CmbInfoTab.ItemIndex]
+  if (CmbInfoTab.ItemIndex > 0) and (_InfoTabNames <> nil) and
+     (CmbInfoTab.ItemIndex < _InfoTabNames.Count) then
+    MediaTab.InfoTab := _InfoTabNames[CmbInfoTab.ItemIndex]
   else
     MediaTab.InfoTab := '';
 end;
@@ -330,14 +333,19 @@ end;
 // could use, so their text can be shown below the images of this tab.
 procedure TFrmMediaPanelOptions.LoadInfoTabChoices(CurrentTab : String; Selected : String);
 var
-  i, SysTabIndex : Integer;
+  i, j, SysTabIndex : Integer;
   TabType : TJTabType;
+  TypeNames : TStringList;
+  Shown : String;
 begin
-  CmbInfoTab.Items.BeginUpdate;
-  try
-    CmbInfoTab.Items.Clear;
-    CmbInfoTab.Items.Add('(none)');
+  if _InfoTabNames = nil then
+    _InfoTabNames := TStringList.Create;
+  _InfoTabNames.Clear;
 
+  //the entries show the tab's type ('Game history dat file'), the tab names
+  //are kept in _InfoTabNames.
+  TypeNames := TStringList.Create;
+  try
     for i := 0 to MS.TabCount-1 do
     begin
       if JCLStrings.StrCompare(MS.Tabs[i].Name, CurrentTab) = 0 then
@@ -351,19 +359,46 @@ begin
         TabType := MS.Tabs[i].DefaultType;
 
       if JTabIsText(TabType) then
-        CmbInfoTab.Items.Add(MS.Tabs[i].Name);
+      begin
+        _InfoTabNames.Add(MS.Tabs[i].Name);
+        TypeNames.Add(CmbTabType.Items[Ord(TabType)]);
+      end;
     end;
 
     //keep a saved choice visible even if that tab has since changed type.
-    if (Selected <> '') and (CmbInfoTab.Items.IndexOf(Selected) = -1) then
-      CmbInfoTab.Items.Add(Selected);
+    if (Selected <> '') and (_InfoTabNames.IndexOf(Selected) = -1) then
+    begin
+      _InfoTabNames.Add(Selected);
+      TypeNames.Add(Selected);
+    end;
 
+    CmbInfoTab.Items.BeginUpdate;
+    try
+      CmbInfoTab.Items.Clear;
+      CmbInfoTab.Items.Add('(none)');
+      for i := 0 to TypeNames.Count-1 do
+      begin
+        Shown := TypeNames[i];
+        //two tabs of the same type: add the tab name so they can be told apart
+        for j := 0 to TypeNames.Count-1 do
+          if (j <> i) and (TypeNames[j] = TypeNames[i]) then
+          begin
+            Shown := Shown + ' (' + _InfoTabNames[i] + ')';
+            Break;
+          end;
+        CmbInfoTab.Items.Add(Shown);
+      end;
+    finally
+      CmbInfoTab.Items.EndUpdate;
+    end;
+
+    _InfoTabNames.Insert(0, ''); //matches the '(none)' entry
     if Selected <> '' then
-      CmbInfoTab.ItemIndex := CmbInfoTab.Items.IndexOf(Selected)
+      CmbInfoTab.ItemIndex := _InfoTabNames.IndexOf(Selected)
     else
       CmbInfoTab.ItemIndex := 0;
   finally
-    CmbInfoTab.Items.EndUpdate;
+    FreeAndNil(TypeNames);
   end;
 end;
 
@@ -387,6 +422,14 @@ begin
 
   if (fsStrikeOut in WithFont.Style) then
     lblFontStyle.Caption := lblFontStyle.Caption + 'Strikethrough ';
+end;
+
+{-----------------------------------------------------------------------------}
+
+destructor TFrmMediaPanelOptions.Destroy;
+begin
+  FreeAndNil(_InfoTabNames);
+  inherited;
 end;
 
 {-----------------------------------------------------------------------------}
