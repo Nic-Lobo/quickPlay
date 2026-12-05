@@ -111,6 +111,7 @@ type
     property OnFailed : TNotifyEvent read _OnFailed write _OnFailed;
     //called when the video has really started (the first frame is on screen).
     property OnStarted : TNotifyEvent read _OnStarted write _OnStarted;
+    property Color; //background and border colour around the video
     property OnClick;
   end;
 
