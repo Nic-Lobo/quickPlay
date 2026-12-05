@@ -543,10 +543,13 @@ end;
 
 procedure TJFadeOverlay.Tick(Sender : TObject);
 var
-  Elapsed : Cardinal;
+  Elapsed : Int64;
   Done : TNotifyEvent;
 begin
-  Elapsed := GetTickCount - _StartTick;
+  //64 bit, so it can't overflow (eg when the tick counter wraps)
+  Elapsed := Int64(GetTickCount) - Int64(_StartTick);
+  if Elapsed < 0 then
+    Elapsed := _Duration;
   if Elapsed > _Duration then
     Elapsed := _Duration;
   SetAlpha(_From + (_To - _From) * Integer(Elapsed) div Integer(_Duration));

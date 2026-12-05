@@ -2250,6 +2250,17 @@ end;
 // gamepad) a random game of the shown list is selected - not started - so its
 // screenshot and video are shown.  Then again every RandomDelay seconds.
 procedure TMainFrm.RandomTimerTimer(Sender: TObject);
+
+  //milliseconds from Since to Till.  Done in 64 bit, so it never overflows
+  //(GetTickCount wraps after 49 days, and the last input can be a little
+  //later than the time taken just before it).
+  function MSecsBetween(Since, Till : Cardinal) : Int64;
+  begin
+    Result := Int64(Till) - Int64(Since);
+    if Result < -Int64($7FFFFFFF) then
+      Result := Result + Int64($100000000); //the tick counter wrapped
+  end;
+
 var
   LII : TLastInputInfo;
   LastInput, NowTick : Cardinal;
@@ -2271,13 +2282,14 @@ begin
   if not GetLastInputInfo(LII) then
     Exit;
 
+  //the latest of: keyboard/mouse input, gamepad button, last random selection
   LastInput := LII.dwTime;
-  if Integer(_LastPadTick - LastInput) > 0 then
+  if MSecsBetween(LastInput, _LastPadTick) > 0 then
     LastInput := _LastPadTick;
-  if Integer(_LastRandomTick - LastInput) > 0 then
+  if MSecsBetween(LastInput, _LastRandomTick) > 0 then
     LastInput := _LastRandomTick;
 
-  if (NowTick - LastInput) >= Cardinal(Settings.RandomDelay) * 1000 then
+  if MSecsBetween(LastInput, NowTick) >= Int64(Settings.RandomDelay) * 1000 then
   begin
     _LastRandomTick := NowTick;
     SelectRandomROM();
