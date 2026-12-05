@@ -671,10 +671,10 @@ type
     _Pad : TXInputPad;
     _MnuInfoText : TMenuItem;
     _KeepListSize : Boolean;  //window size changes go to the media panel
-    _MnuVideos : TMenuItem;   //F3: videos off/on for this session
-    _MnuRandom : TMenuItem;   //F4: random game off/on for this session
-    _VideosOff : Boolean;
-    _RandomOff : Boolean;
+    _MnuVideos : TMenuItem;   //F3: videos on/off
+    _MnuRandom : TMenuItem;   //F4: random game on/off
+    _VideosOn : Boolean;      //now; the General Options only give the state at start
+    _RandomOn : Boolean;
     _RandomTimer : TTimer;
     _LastPadTick : Cardinal;     //last gamepad button (not seen by GetLastInputInfo)
     _LastRandomTick : Cardinal;  //last random selection (or return to QuickPlay)
@@ -2174,7 +2174,7 @@ end;
 
 function TMainFrm.VideosActive() : Boolean;
 begin
-  Result := Settings.VideoEnabled and not _VideosOff;
+  Result := _VideosOn;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -2191,42 +2191,34 @@ begin
   else
     Txt := 'Info off (Space)';
 
-  if not Settings.VideoEnabled then
-    Txt := Txt + '    Videos disabled (Options)'
-  else if _VideosOff then
-    Txt := Txt + '    Videos off (F3)'
+  if _VideosOn then
+    Txt := Txt + '    Videos on (F3)'
   else
-    Txt := Txt + '    Videos on (F3)';
+    Txt := Txt + '    Videos off (F3)';
 
-  if not Settings.RandomEnabled then
-    Txt := Txt + '    Random disabled (Options)'
-  else if _RandomOff then
-    Txt := Txt + '    Random off (F4)'
+  if _RandomOn then
+    Txt := Txt + '    Random on (F4)'
   else
-    Txt := Txt + '    Random on (F4)';
+    Txt := Txt + '    Random off (F4)';
 
   StatusBar.Panels[1].Text := Txt;
 
   if _MnuVideos <> nil then
   begin
-    _MnuVideos.Enabled := Settings.VideoEnabled;
-    _MnuVideos.Checked := VideosActive;
+    _MnuVideos.Checked := _VideosOn;
   end;
   if _MnuRandom <> nil then
   begin
-    _MnuRandom.Enabled := Settings.RandomEnabled;
-    _MnuRandom.Checked := Settings.RandomEnabled and not _RandomOff;
+    _MnuRandom.Checked := _RandomOn;
   end;
 end;
 
 {-----------------------------------------------------------------------------}
 
-// F3: videos off/on until QuickPlay is closed.
+// F3: videos on/off.  The General Options only decide the state at start.
 procedure TMainFrm.ToggleVideos(Sender: TObject);
 begin
-  if not Settings.VideoEnabled then
-    Exit;
-  _VideosOff := not _VideosOff;
+  _VideosOn := not _VideosOn;
   UpdateModeStatus();
   //show the current game again: stops or starts its video.
   if pgMediaPanel.PageCount > 0 then
@@ -2235,12 +2227,10 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-// F4: random game off/on until QuickPlay is closed.
+// F4: random game on/off.  The General Options only decide the state at start.
 procedure TMainFrm.ToggleRandom(Sender: TObject);
 begin
-  if not Settings.RandomEnabled then
-    Exit;
-  _RandomOff := not _RandomOff;
+  _RandomOn := not _RandomOn;
   _LastRandomTick := GetTickCount;
   UpdateModeStatus();
 end;
@@ -2266,7 +2256,7 @@ var
   LII : TLastInputInfo;
   LastInput, NowTick : Cardinal;
 begin
-  if not Settings.RandomEnabled or _RandomOff then
+  if not _RandomOn then
     Exit;
 
   NowTick := GetTickCount;
@@ -4078,7 +4068,8 @@ begin
     pref.ShowModal;
     //'Joystick support' may have changed
     _Pad.Enabled := Settings.Joy;
-    //videos or random game may have been switched on/off
+    //video delay or sound may have changed (on/off at start only counts
+    //for the next start, F3/F4 switch them now)
     UpdateModeStatus();
     if pgMediaPanel.PageCount > 0 then
       _MediaSearch.DoTabChange(pgMediaPanel);
@@ -4481,8 +4472,7 @@ begin
 
   //create the compression wrapper object.
   uQPCompObj.Compression := TQPCompressObj.Create(Settings.Paths.CfgDir);
-  //the second status bar panel shows what Space, F3 and F4 have switched.
-  UpdateModeStatus();
+  //(the second status bar panel shows Space/F3/F4, see UpdateModeStatus below)
 
   SystemList := TObjectList.Create(True);
   EmuList := TQPEmuList.Create(Settings.Paths.CfgDir + 'Emulators.ini', Settings.AllowWrite);
@@ -4510,8 +4500,10 @@ begin
   _MnuInfoText.OnClick := ToggleInfoText;
   View1.Add(_MnuInfoText);
 
-  //F3: videos off/on, F4: random game off/on - for this session only, the
-  //General Options switch them on or off for good.
+  //F3: videos on/off, F4: random game on/off.  The General Options decide
+  //whether they are on when QuickPlay starts.
+  _VideosOn := Settings.VideoEnabled;
+  _RandomOn := Settings.RandomEnabled;
   _MnuVideos := TMenuItem.Create(Self);
   _MnuVideos.Caption := 'Play &Videos';
   _MnuVideos.ShortCut := VK_F3;
@@ -4532,6 +4524,9 @@ begin
   //every form that comes up: its folder fields ('...') get the modern
   //folder dialog instead of the old 'Browse for Folder' tree.
   Screen.OnActiveFormChange := ActiveFormChanged;
+
+  //the second status bar panel shows what Space, F3 and F4 have switched.
+  UpdateModeStatus();
   _LastRandomTick := GetTickCount;
   _LastPadTick := _LastRandomTick;
 

@@ -248,8 +248,8 @@ object PrefForm: TPrefForm
           Top = 25
           Width = 300
           Height = 21
-          Hint = 'F3 switches the videos off (and on) until QuickPlay is restarted'
-          Caption = 'Play videos in image tabs (F3)'
+          Hint = 'Videos on when QuickPlay starts.  F3 switches them on and off'
+          Caption = 'Videos on at start (F3)'
           ParentShowHint = False
           ShowHint = True
           TabOrder = 0
@@ -283,9 +283,9 @@ object PrefForm: TPrefForm
           Width = 310
           Height = 21
           Hint = 
-            'Selects a random game of the list (doesn'#39't start it). F4 switch' +
-            'es it off (and on) until QuickPlay is restarted'
-          Caption = 'Select a random game (F4)'
+            'Selects a random game of the list (doesn'#39't start it). On when ' +
+            'QuickPlay starts; F4 switches it on and off'
+          Caption = 'Random game on at start (F4)'
           ParentShowHint = False
           ShowHint = True
           TabOrder = 3
