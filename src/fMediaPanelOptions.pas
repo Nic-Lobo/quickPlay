@@ -143,7 +143,7 @@ type
 implementation
 
 uses JCLStrings, IniFiles, fMain, fMediaAddDefaultTab,
-     uMediaTabClass;
+     uMediaTabClass, uFolderDialog;
 
 {$R *.dfm}
 
@@ -505,7 +505,7 @@ begin
   if (_CacheLastDir <> '') and (DirectoryExists(_CacheLastDir)) then
     jvBrowse.Directory := _CacheLastDir;
 
-  if jvBrowse.execute then
+  if ExecuteFolderDialog(jvBrowse) then
     if jvBrowse.Directory <> '' then
     begin
       LstPaths.Items.Add(jvBrowse.Directory);
@@ -520,7 +520,7 @@ begin
   if (_CacheLastDir <> '') and (DirectoryExists(_CacheLastDir)) then
     jvBrowse.Directory := _CacheLastDir;
 
-  if jvBrowse.execute then
+  if ExecuteFolderDialog(jvBrowse) then
     if (jvBrowse.Directory <> '') and (LstVideoPaths.Items.IndexOf(jvBrowse.Directory) = -1) then
     begin
       LstVideoPaths.Items.Add(jvBrowse.Directory);

@@ -80,7 +80,7 @@ const
 
 implementation
 
-uses fMain, uJUtilities, ShellAPI, StrUtils, JCLstrings, uQPMiscTypes, uQPConst, ujProcesses, uEmu;
+uses fMain, uJUtilities, ShellAPI, StrUtils, JCLstrings, uQPMiscTypes, uQPConst, ujProcesses, uEmu, uFolderDialog;
 
 {$R *.dfm}
 
@@ -337,7 +337,7 @@ begin
 
    if DirectoryExists(MainFrm.Settings.MameExtrasDir) then
       jvBrowse.Directory := MainFrm.Settings.MameExtrasDir;
-      if (jvBrowse.execute) then
+      if (ExecuteFolderDialog(jvBrowse)) then
       //we use all three of these folders heavily in what follows, so we really need them all
         begin
          if checkExtrasDir(jvBrowse.Directory) then

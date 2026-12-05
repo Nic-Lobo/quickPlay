@@ -45,6 +45,7 @@ uses
   uVTHeaderFix in 'uVTHeaderFix.pas',
   uXInputPad in 'uXInputPad.pas',
   uVideoPlayer in 'uVideoPlayer.pas',
+  uFolderDialog in 'uFolderDialog.pas',
   uQPVTQueryEditor in 'uQPVTQueryEditor.pas',
   uQPConst in 'uQPConst.pas',
   fTools in 'fTools.pas' {FrmToolCfg},

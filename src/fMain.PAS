@@ -689,6 +689,7 @@ type
     procedure ToggleRandom(Sender: TObject);
     procedure RandomTimerTimer(Sender: TObject);
     procedure SelectRandomROM();
+    procedure ActiveFormChanged(Sender: TObject);
 
 
     Function GetROM(cNode : PVirtualNode) : TQPRom;
@@ -759,7 +760,7 @@ uses StrUtils, FindFile, ShellAPI, IniFiles,
      fMameMerge, fMameOptions, fMamePrinter, fMameMFMPrinter, fMameMessPrinter, fWelcome, fMigrate, fBackup,
      uRomUtils, uEmuUtils, fCustomRomData, uQPVTEditor, uQuery,
      uQPConst, uExe, fTools, uTools, fMediaPanelOptions, fAppearanceOptions,
-     fTxtEditor, uMediaMiscTypes, uQPCompObj, ujMiscResourceStrs;
+     fTxtEditor, uMediaMiscTypes, uQPCompObj, ujMiscResourceStrs, uFolderDialog;
 
 {$R *.DFM}
 
@@ -2294,6 +2295,14 @@ begin
     _LastRandomTick := NowTick;
     SelectRandomROM();
   end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.ActiveFormChanged(Sender: TObject);
+begin
+  if Screen.ActiveForm <> nil then
+    uFolderDialog.UseModernFolderDialogs(Screen.ActiveForm);
 end;
 
 {-----------------------------------------------------------------------------}
@@ -4519,6 +4528,10 @@ begin
   _RandomTimer := TTimer.Create(Self);
   _RandomTimer.Interval := 1000;
   _RandomTimer.OnTimer := RandomTimerTimer;
+
+  //every form that comes up: its folder fields ('...') get the modern
+  //folder dialog instead of the old 'Browse for Folder' tree.
+  Screen.OnActiveFormChange := ActiveFormChanged;
   _LastRandomTick := GetTickCount;
   _LastPadTick := _LastRandomTick;
 
@@ -4673,6 +4686,9 @@ end;
 
 procedure TMainFrm.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
+  //the main form goes away: don't get called for other forms any more
+  Screen.OnActiveFormChange := nil;
+
   {$IFDEF DEBUG}
   AddToLog('QuickPlay is about to shutdown');
   {$ENDIF}

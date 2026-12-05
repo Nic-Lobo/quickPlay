@@ -40,7 +40,7 @@ type
 implementation
 
 uses fMain, uJUtilities, StrUtils, JCLstrings, IniFiles, uRom, uEmuList, uQPConst,
-  uEmu, uQPMiscTypes;
+  uEmu, uQPMiscTypes, uFolderDialog;
 
 {$R *.dfm}
 
@@ -157,7 +157,7 @@ end;
 
 procedure TFrmMAMEMerged.BtnAddClick(Sender: TObject);
 begin
-  if (jvBrowse.execute) and (jvBrowse.Directory <> '') then
+  if (ExecuteFolderDialog(jvBrowse)) and (jvBrowse.Directory <> '') then
     ListDirs.Items.Add(jvBrowse.Directory);
 end;
 

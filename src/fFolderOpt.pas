@@ -90,7 +90,7 @@ type
 implementation
 
 uses JCLStrings, IniFiles, FindFile, ShellAPI, fMain, uJUtilities,
-  uQPCompObj, uEmuList, uQPConst, uJCompression, uQPMiscTypes;
+  uQPCompObj, uEmuList, uQPConst, uJCompression, uQPMiscTypes, uFolderDialog;
 
 {$R *.dfm}
 
@@ -540,7 +540,7 @@ end;
 
 procedure TFrmFolder.BtnAddMirrorClick(Sender: TObject);
 begin
-  if jvBrowse.execute then
+  if ExecuteFolderDialog(jvBrowse) then
     if jvBrowse.Directory <> '' then
       LstDirMir.Items.Add(jvBrowse.Directory);
 end;

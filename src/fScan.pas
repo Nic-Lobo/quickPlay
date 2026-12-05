@@ -58,7 +58,7 @@ type
 implementation
 
 uses fMain, uJUtilities, uEmuList, uRomList, inifiles, JCLStrings, uQPConst,
-  uQPCompObj, uJCompression, uQPMiscTypes, ujMiscResourceStrs;
+  uQPCompObj, uJCompression, uQPMiscTypes, ujMiscResourceStrs, uFolderDialog;
 
 {$R *.DFM}
 
@@ -312,7 +312,7 @@ begin
     jvBrowse.Directory := FPreviousScanDir;
 
   //now actually execute the dialog and add the result to the list.
-  if (jvBrowse.execute) and (DirectoryExists(jvBrowse.Directory)) then
+  if (ExecuteFolderDialog(jvBrowse)) and (DirectoryExists(jvBrowse.Directory)) then
   begin
 
     //add the directory to the list
