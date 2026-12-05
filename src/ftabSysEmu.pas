@@ -15,6 +15,7 @@ type
     procedure lblHomePageClick(Sender: TObject);
   private
     { Private declarations }
+    procedure Splitter1Moved(Sender : TObject);
   public
     { Public declarations }
     procedure Configure(Img : TFileName; ShowInfo : Boolean;
@@ -23,17 +24,34 @@ type
 
 implementation
 
-uses ujImages, uJUtilities;
+uses ujImages, uJUtilities, fMain, uSettings;
 
 {$R *.dfm}
 
 procedure TTabSysEmu.Configure(Img : TFileName; ShowInfo : Boolean; Text : TStrings; Url : String);
 begin
+  //the system image fills the space, also when it is smaller (aspect ratio kept).
+  ImgQP.Center := True;
+  ImgQP.Proportional := True;
+  ImgQP.Stretch := True;
+
   if FileExists(Img) and ujImages.HasImageFileExt(Img) then
     ImgQP.Picture.LoadFromFile(Img);
 
   if ShowInfo then
   begin
+    //global look of the text fields (Appearance Options -> Media Panel) and
+    //one saved height for the system information of all systems.
+    memoInfo.Font.Assign(MainFrm.Settings.MediaTextFont);
+    memoInfo.Color := MainFrm.Settings.MediaTextBackColor;
+    if MainFrm.Settings.SysInfoHeight > 0 then
+    begin
+      memoInfo.Height := MediaInfoBoxHeight(MainFrm.Settings.SysInfoHeight, ClientHeight, memoInfo.Height);
+      //keep the splitter directly above the text.
+      Splitter1.Top := memoInfo.Top - Splitter1.Height;
+    end;
+    Splitter1.OnMoved := Splitter1Moved;
+
     MemoInfo.Lines.Assign(Text);
     memoInfo.ScrollBars := ssVertical;  //feature request #25 - word wrap history and info....
     memoInfo.WordWrap := True;
@@ -45,6 +63,11 @@ begin
     LblHomePage.Caption := URL
   else
     LblHomePage.Hide;
+end;
+
+procedure TTabSysEmu.Splitter1Moved(Sender : TObject);
+begin
+  MainFrm.Settings.SysInfoHeight := memoInfo.Height;
 end;
 
 procedure TTabSysEmu.lblHomePageClick(Sender: TObject);

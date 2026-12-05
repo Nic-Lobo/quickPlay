@@ -72,6 +72,11 @@ uses Windows, Classes, SysUtils, Graphics, Controls, Forms,
      uToolList, uMediaPanelClasses,uMediaTabClass, uQPMiscTypes, JvComponentBase,
      fjWinFontForm, uVersionCheckThread, uXInputPad;
 
+const
+  //posted after the window is shown: from then on window size changes go to
+  //the media panel and the ROM list keeps its size.
+  WM_QP_KEEPLISTSIZE = WM_USER + 711;
+
 type
 
   //TTrackBar does not have mouse events, so make them here
@@ -665,6 +670,9 @@ type
     //game controller (XInput) and the 'show game info' toggle
     _Pad : TXInputPad;
     _MnuInfoText : TMenuItem;
+    _KeepListSize : Boolean;  //window size changes go to the media panel
+    _LastContentW, _LastContentH : Integer;
+    procedure WMKeepListSize(var Msg : TMessage); message WM_QP_KEEPLISTSIZE;
     procedure PadButton(Sender: TObject; Button: TPadButton);
     procedure PadMediaTab(Delta : Integer);
     procedure PadSendKey(Tree : TBaseVirtualTree; Key : Word);
@@ -1292,6 +1300,22 @@ var
 begin
   if (PanContent = nil) or (csDestroying in ComponentState) then
     Exit;
+  //minimised: nothing to arrange (and the sizes may read as 0).
+  if (WindowState = wsMinimized) or (HandleAllocated and IsIconic(Handle)) then
+    Exit;
+
+  //The ROM list keeps its size when the window gets bigger or smaller
+  //(maximise, restore, dragging the border): the difference goes to the media
+  //panel, so the visible columns stay and the images scale.
+  if _KeepListSize and pgMediaPanel.Visible then
+  begin
+    if pgMediaPanel.Align = alRight then
+      pgMediaPanel.Width := Max(MIN_PANEL, pgMediaPanel.Width + PanContent.ClientWidth - _LastContentW)
+    else if pgMediaPanel.Align = alBottom then
+      pgMediaPanel.Height := Max(MIN_PANEL, pgMediaPanel.Height + PanContent.ClientHeight - _LastContentH);
+  end;
+  _LastContentW := PanContent.ClientWidth;
+  _LastContentH := PanContent.ClientHeight;
 
   //horizontal layouts: folder tree on the left, media panel on the right.
   Space := PanContent.ClientWidth;
@@ -1346,6 +1370,15 @@ begin
         PanDir.Height := PanDir.Height - Shrink;
     end;
   end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.WMKeepListSize(var Msg : TMessage);
+begin
+  _LastContentW := PanContent.ClientWidth;
+  _LastContentH := PanContent.ClientHeight;
+  _KeepListSize := True;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -4381,6 +4414,10 @@ begin
 
     //in case the saved layout leaves no room for the ROM list
     PanContentResize(nil);
+
+    //once the window has its final size (eg maximised), size changes go to the
+    //media panel.  Posted, because the window is maximised after OnShow.
+    PostMessage(Handle, WM_QP_KEEPLISTSIZE, 0, 0);
 
     if _MediaSearch.AutoMove then
     begin

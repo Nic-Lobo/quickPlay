@@ -48,6 +48,7 @@ type
     procedure VideoStarted(Sender : TObject);
     procedure FadeOutDone(Sender : TObject);
     procedure FadeInDone(Sender : TObject);
+    procedure SplitInfoMoved(Sender : TObject);
   public
     { Public declarations }
     ImageList : TStringList;
@@ -60,7 +61,7 @@ type
 
 implementation
 
-uses fMain, ujImages, uQPCompObj, ujFile;
+uses fMain, ujImages, uQPCompObj, ujFile, uSettings;
 
 {$R *.dfm}
 
@@ -192,13 +193,20 @@ begin
     memoInfo.Lines.Add('No Information Found');
   end;
 
+  //one height for the info text in all media tabs, saved when the splitter is moved.
   if not memoInfo.Visible then
   begin
-    memoInfo.Height := ClientHeight * 2 div 5;
+    memoInfo.Height := MediaInfoBoxHeight(MainFrm.Settings.MediaInfoHeight, ClientHeight, ClientHeight * 2 div 5);
     memoInfo.Visible := True;
     //make sure the splitter sits directly above the memo.
     SplitInfo.Top := memoInfo.Top - SplitInfo.Height;
     SplitInfo.Visible := True;
+  end
+  else if (MainFrm.Settings.MediaInfoHeight > 0) and (memoInfo.Height <> MainFrm.Settings.MediaInfoHeight) then
+  begin
+    //another tab may have changed the height meanwhile.
+    memoInfo.Height := MediaInfoBoxHeight(MainFrm.Settings.MediaInfoHeight, ClientHeight, memoInfo.Height);
+    SplitInfo.Top := memoInfo.Top - SplitInfo.Height;
   end;
 
   //always start at the top of the text.
@@ -230,6 +238,9 @@ begin
   _Fade := TJFadeOverlay.Create(PanImageArea);
   _Phase := vphNone;
   _Video.OnClick := ImgNextClick; //a click on the video goes back to the screenshots
+
+  //remember the height of the info text for all media tabs.
+  SplitInfo.OnMoved := SplitInfoMoved;
 
   _VideoTimer := TTimer.Create(Self);
   _VideoTimer.Enabled := False;
@@ -471,6 +482,13 @@ begin
     TimerImgs.Enabled := _SlideShowWasOn;
     _Phase := vphNone;
   end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TtabImageViewer.SplitInfoMoved(Sender : TObject);
+begin
+  MainFrm.Settings.MediaInfoHeight := memoInfo.Height;
 end;
 
 {-----------------------------------------------------------------------------}

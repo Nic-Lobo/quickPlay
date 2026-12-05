@@ -17,6 +17,7 @@ type
     memoInfo: TMemo;
     procedure imgViewerDblClick(Sender: TObject);
     procedure jvThumbDblClick(Sender: TObject);
+    procedure SplitInfoMoved(Sender : TObject);
     procedure FormCreate(Sender: TObject);
   private
     { Private declarations }
@@ -29,7 +30,7 @@ type
 
 implementation
 
-uses ShellAPI, ujFile, uJImages, fMain, uQPCompObj;
+uses ShellAPI, ujFile, uJImages, fMain, uQPCompObj, uSettings;
 
 {$R *.dfm}
 
@@ -207,13 +208,20 @@ begin
     memoInfo.Lines.Add('No Information Found');
   end;
 
+  //one height for the info text in all media tabs, saved when the splitter is moved.
   if not memoInfo.Visible then
   begin
-    memoInfo.Height := ClientHeight * 2 div 5;
+    memoInfo.Height := MediaInfoBoxHeight(MainFrm.Settings.MediaInfoHeight, ClientHeight, ClientHeight * 2 div 5);
     memoInfo.Visible := True;
     //make sure the splitter sits directly above the memo.
     SplitInfo.Top := memoInfo.Top - SplitInfo.Height;
     SplitInfo.Visible := True;
+  end
+  else if (MainFrm.Settings.MediaInfoHeight > 0) and (memoInfo.Height <> MainFrm.Settings.MediaInfoHeight) then
+  begin
+    //another tab may have changed the height meanwhile.
+    memoInfo.Height := MediaInfoBoxHeight(MainFrm.Settings.MediaInfoHeight, ClientHeight, memoInfo.Height);
+    SplitInfo.Top := memoInfo.Top - SplitInfo.Height;
   end;
 
   //always start at the top of the text.
@@ -233,6 +241,17 @@ end;
 procedure TtabThumbBrowser.FormCreate(Sender: TObject);
 begin
   jvThumb.Clear;
+
+  //the enlarged image (double-click on a thumbnail) fills the panel, keeping
+  //its aspect ratio, also when it is smaller than the panel.
+  imgViewer.AutoSize := False;
+  imgViewer.Align := alClient;
+  imgViewer.Center := True;
+  imgViewer.Proportional := True;
+  imgViewer.Stretch := True;
+
+  //remember the height of the info text for all media tabs.
+  SplitInfo.OnMoved := SplitInfoMoved;
 end;
 
 procedure TtabThumbBrowser.jvThumbDblClick(Sender: TObject);
@@ -252,6 +271,11 @@ begin
     else
       ShellExecute(Handle, 'open', PChar(theFile), '', '', sw_Show);
   end;
+end;
+
+procedure TtabThumbBrowser.SplitInfoMoved(Sender : TObject);
+begin
+  MainFrm.Settings.MediaInfoHeight := memoInfo.Height;
 end;
 
 procedure TtabThumbBrowser.imgViewerDblClick(Sender: TObject);

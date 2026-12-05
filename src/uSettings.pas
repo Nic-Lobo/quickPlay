@@ -68,6 +68,8 @@ Type
       _MediaBackColor : TColor;       //background around images and videos
       _MediaTextBackColor : TColor;   //background of the text fields
       _MediaTextFont : TFont;         //font of the text fields
+      _iSysInfoHeight : Integer;      //height of the system information text (0 = not set)
+      _iMediaInfoHeight : Integer;    //height of the info text below images (0 = not set)
       _bRememberROM : boolean;  //remember the last selected ROM when closing and reopening.
 
       _bUseRealEmuIcons : Boolean;
@@ -189,6 +191,8 @@ Type
       Property MediaBackColor : TColor Read _MediaBackColor Write _MediaBackColor;
       Property MediaTextBackColor : TColor Read _MediaTextBackColor Write _MediaTextBackColor;
       Property MediaTextFont : TFont Read _MediaTextFont;
+      Property SysInfoHeight : Integer Read _iSysInfoHeight Write _iSysInfoHeight;
+      Property MediaInfoHeight : Integer Read _iMediaInfoHeight Write _iMediaInfoHeight;
       Procedure LoadMediaPanelSettings(Ini : TMemIniFile);
       Procedure SaveMediaPanelSettings(Ini : TMemIniFile);
       Property SaveColumnSize : Boolean Read _bSaveCols Write _bSaveCols;
@@ -248,6 +252,10 @@ Type
       Property RatingsHigh : Integer read _RatingsRangeHigh write _RatingsRangeHigh;
       Property RatingsCustom : TStringList Read _RatingsCustom write _RatingsCustom;
   end;
+
+
+//height for a text box at the bottom of a media tab (see implementation).
+function MediaInfoBoxHeight(Saved, Available, Default : Integer) : Integer;
 
 implementation
 
@@ -1492,6 +1500,9 @@ begin
   _MediaTextFont.Size := Ini.ReadInteger('MediaPanel', 'TextFontSize', 8);
   _MediaTextFont.Color := TColor(Ini.ReadInteger('MediaPanel', 'TextFontColor', Integer(clWindowText)));
   _MediaTextFont.Style := IntToFontStyle(Ini.ReadInteger('MediaPanel', 'TextFontStyle', 0));
+
+  _iSysInfoHeight := Ini.ReadInteger('MediaPanel', 'SysInfoHeight', 0);
+  _iMediaInfoHeight := Ini.ReadInteger('MediaPanel', 'InfoTextHeight', 0);
 end;
 
 {-----------------------------------------------------------------------------}
@@ -1508,6 +1519,25 @@ begin
   Ini.WriteInteger('MediaPanel', 'TextFontSize', _MediaTextFont.Size);
   Ini.WriteInteger('MediaPanel', 'TextFontColor', Integer(_MediaTextFont.Color));
   Ini.WriteInteger('MediaPanel', 'TextFontStyle', FontStyleToInt(_MediaTextFont.Style));
+
+  Ini.WriteInteger('MediaPanel', 'SysInfoHeight', _iSysInfoHeight);
+  Ini.WriteInteger('MediaPanel', 'InfoTextHeight', _iMediaInfoHeight);
+end;
+
+{-----------------------------------------------------------------------------}
+
+// height for a text box at the bottom of a media tab: the saved height (if
+// there is one), but always leaving some room for the image above it.
+function MediaInfoBoxHeight(Saved, Available, Default : Integer) : Integer;
+begin
+  if Saved > 0 then
+    Result := Saved
+  else
+    Result := Default;
+  if (Available > 200) and (Result > Available - 80) then
+    Result := Available - 80;
+  if Result < 40 then
+    Result := 40;
 end;
 
 {-----------------------------------------------------------------------------}
