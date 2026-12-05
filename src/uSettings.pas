@@ -1298,6 +1298,10 @@ begin
     //write the quickplay version to the ini file.
     Ini.WriteString('Version', 'QP', QPVer );
 
+    //heights of the text boxes in the media panel (set with the splitters)
+    Ini.WriteInteger('MediaPanel', 'SysInfoHeight', _iSysInfoHeight);
+    Ini.WriteInteger('MediaPanel', 'InfoTextHeight', _iMediaInfoHeight);
+
     With MainFrm do
     Begin
 
