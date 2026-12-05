@@ -792,27 +792,13 @@ object FrmMediaPanelOptions: TFrmMediaPanelOptions
                 AutoSize = False
                 Caption = 'Show a video from these folders in place of the image:'
               end
-              object lblVideoDelay: TLabel
-                Left = 10
-                Top = 108
-                Width = 66
-                Height = 17
-                Caption = 'Start after'
-              end
-              object lblVideoSeconds: TLabel
-                Left = 146
-                Top = 108
-                Width = 52
-                Height = 17
-                Caption = 'Seconds'
-              end
               object lblVideoHint: TLabel
                 Left = 10
-                Top = 134
+                Top = 108
                 Width = 478
                 Height = 20
                 AutoSize = False
-                Caption = 'File name like the images, eg sf2.mp4.  MP4, WMV, AVI, MKV, MOV.'
+                Caption = 'File name like the images, eg sf2.mp4.  Delay and sound: General Options.'
               end
               object LstVideoPaths: TListBox
                 Left = 10
@@ -839,24 +825,6 @@ object FrmMediaPanelOptions: TFrmMediaPanelOptions
                 Caption = 'Remove'
                 TabOrder = 2
                 OnClick = BtnDelVideoDirClick
-              end
-              object TxtVideoDelay: TSpinEdit
-                Left = 86
-                Top = 103
-                Width = 53
-                Height = 27
-                MaxValue = 60
-                MinValue = 0
-                TabOrder = 3
-                Value = 3
-              end
-              object ChkVideoSound: TCheckBox
-                Left = 230
-                Top = 105
-                Width = 250
-                Height = 23
-                Caption = 'Play with sound'
-                TabOrder = 4
               end
             end
           end

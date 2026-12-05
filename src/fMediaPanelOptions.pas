@@ -79,14 +79,10 @@ type
     CmbInfoTab: TComboBox;
     TabVideoConfig: TTabSheet;
     lblVideoPaths: TLabel;
-    lblVideoDelay: TLabel;
-    lblVideoSeconds: TLabel;
     lblVideoHint: TLabel;
     LstVideoPaths: TListBox;
     BtnAddVideoDir: TButton;
     BtnDelVideoDir: TButton;
-    TxtVideoDelay: TSpinEdit;
-    ChkVideoSound: TCheckBox;
     procedure BtnAddCompressClick(Sender: TObject);
     procedure VTTabsCompareNodes(Sender: TBaseVirtualTree; Node1,
       Node2: PVirtualNode; Column: TColumnIndex; var Result: Integer);
@@ -253,8 +249,6 @@ begin
       LoadInfoTabChoices(MediaTab.Caption, '');
 
       LstVideoPaths.Clear;
-      TxtVideoDelay.Value := 3;
-      ChkVideoSound.Checked := False;
 
       updateTextFont(MediaTab.TextOpt);
     end;
@@ -299,8 +293,6 @@ begin
 
       LstVideoPaths.Clear;
       LstVideoPaths.Items.AddStrings(MediaTab.VideoPaths);
-      TxtVideoDelay.Value := MediaTab.VideoDelay;
-      ChkVideoSound.Checked := MediaTab.VideoSound;
 
       updateTextFont(MediaTab.TextOpt);
     end;
@@ -349,8 +341,6 @@ begin
 
   MediaTab.VideoPaths.Clear;
   MediaTab.VideoPaths.AddStrings(LstVideoPaths.Items);
-  MediaTab.VideoDelay := TxtVideoDelay.Value;
-  MediaTab.VideoSound := ChkVideoSound.Checked;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -470,6 +460,10 @@ begin
   pgConfig.ActivePageIndex := 0;
   for i := 0 to pgConfig.PageCount-1 do
     pgConfig.Pages[i].TabVisible := False;
+
+  //the font of the text fields is a global setting now (Appearance Options ->
+  //Media Panel), so the per tab 'Text' page isn't shown any more.
+  TabTextConfig.TabVisible := False;
 
   //load in the CacheLastDir value.
   Ini := TMemIniFile.Create(MainFrm.Settings.Paths.SettingsFile);

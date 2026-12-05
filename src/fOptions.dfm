@@ -157,6 +157,43 @@ object PrefForm: TPrefForm
           ShowHint = True
           TabOrder = 7
         end
+        object lblVideoDelay: TLabel
+          Left = 16
+          Top = 162
+          Width = 109
+          Height = 16
+          Caption = 'Show video after'
+        end
+        object lblVideoSeconds: TLabel
+          Left = 200
+          Top = 162
+          Width = 52
+          Height = 16
+          Caption = 'seconds'
+        end
+        object TxtVideoDelay: TSpinEdit
+          Left = 135
+          Top = 157
+          Width = 58
+          Height = 26
+          Hint = 
+            'Media panel: how long a screenshot is shown before the video of ' +
+            'the game starts'
+          MaxValue = 60
+          MinValue = 0
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 8
+          Value = 3
+        end
+        object ChkVideoSound: TCheckBox
+          Left = 335
+          Top = 162
+          Width = 306
+          Height = 21
+          Caption = 'Play videos with sound'
+          TabOrder = 9
+        end
       end
       object GrpDefaultIni: TPanel
         Left = 10

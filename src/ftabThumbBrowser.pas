@@ -193,8 +193,9 @@ end;
 // system/folder view does.  The splitter lets the user resize it.
 procedure TtabThumbBrowser.ShowInfoText(inText : TStrings; useFont : TFont);
 begin
-  if useFont <> nil then
-    memoInfo.Font.Assign(useFont);
+  //global font and background of the text fields (Appearance Options -> Media Panel)
+  memoInfo.Font.Assign(MainFrm.Settings.MediaTextFont);
+  memoInfo.Color := MainFrm.Settings.MediaTextBackColor;
   memoInfo.ScrollBars := ssVertical;
   memoInfo.WordWrap := True;
 

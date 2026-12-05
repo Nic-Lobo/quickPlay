@@ -46,9 +46,10 @@ uses JCLStrings;
 
 {-----------------------------------------------------------------------------}
 
-// Video settings of a tab live in the system's -CFG section as
-// VideoPaths<n>, VideoDelay<n> and VideoSound<n>, like the InfoTab<n> keys, so
-// the binary tab stream format is unchanged.
+// The video folders of a tab live in the system's -CFG section as
+// VideoPaths<n>, like the InfoTab<n> keys, so the binary tab stream format is
+// unchanged.  (Delay and sound are global settings; old VideoDelay<n> and
+// VideoSound<n> keys are removed the next time the config is saved.)
 procedure LoadVideoSettings(Ini : TMemIniFile; const cfgSection, TabKey : String; aTab : TJMediaTab);
 var
   tmpList : TStringList;
@@ -66,8 +67,6 @@ begin
   finally
     FreeAndNil(tmpList);
   end;
-  aTab.VideoDelay := Ini.ReadInteger(cfgSection, 'VideoDelay' + TabKey, 3);
-  aTab.VideoSound := Ini.ReadBool(cfgSection, 'VideoSound' + TabKey, False);
 end;
 
 procedure SaveVideoSettings(Ini : TMemIniFile; const cfgSection, TabKey : String; aTab : TJMediaTab);
@@ -86,8 +85,6 @@ begin
     Joined := Joined + aTab.VideoPaths[i];
   end;
   Ini.WriteString(cfgSection, 'VideoPaths' + TabKey, Joined);
-  Ini.WriteInteger(cfgSection, 'VideoDelay' + TabKey, aTab.VideoDelay);
-  Ini.WriteBool(cfgSection, 'VideoSound' + TabKey, aTab.VideoSound);
 end;
 
 {-----------------------------------------------------------------------------}

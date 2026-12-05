@@ -19,6 +19,10 @@ type
     ChkAutoDel: TCheckBox;
     ChkClearFilter: TCheckBox;
     ChkJoy: TCheckBox;
+    lblVideoDelay: TLabel;
+    lblVideoSeconds: TLabel;
+    TxtVideoDelay: TSpinEdit;
+    ChkVideoSound: TCheckBox;
     GrpDefaultIni: TPanel;
     BtnDelReg: TButton;
     GrpReset: TPanel;
@@ -115,6 +119,8 @@ begin
       Settings.UseRunDlg := ChkRunDlg.Checked;
       Settings.ClearFilter := ChkClearFilter.Checked;
       Settings.Joy := ChkJoy.Checked;
+      Settings.VideoDelay := TxtVideoDelay.Value;
+      Settings.VideoSound := ChkVideoSound.Checked;
       Settings.RememberLast := ChkRememberROM.Checked;
 
       Settings.RunOptions.ExtractMode := TQPExtractDest(CmbExtractDest.ItemIndex);
@@ -173,6 +179,8 @@ begin
     ChkRunDlg.Checked := Settings.UseRunDlg;
     ChkClearFilter.Checked := Settings.ClearFilter;
     ChkJoy.Checked := Settings.Joy;
+    TxtVideoDelay.Value := Settings.VideoDelay;
+    ChkVideoSound.Checked := Settings.VideoSound;
     ChkRememberROM.Checked := Settings.RememberLast;
 
     CmbExtractDest.ItemIndex := Integer(Settings.RunOptions.ExtractMode);

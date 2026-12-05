@@ -62,6 +62,12 @@ Type
       _bUseRunDLG : boolean;    //always use the Run dialog when running a game
       _bClearFilter : boolean;  //clear the ROMs filter when changing directory.
       _bJoy : boolean;          //joystick support
+      //media panel (global for all systems and tabs)
+      _iVideoDelay : Integer;         //seconds a screenshot is shown before its video
+      _bVideoSound : Boolean;         //play the videos with sound
+      _MediaBackColor : TColor;       //background around images and videos
+      _MediaTextBackColor : TColor;   //background of the text fields
+      _MediaTextFont : TFont;         //font of the text fields
       _bRememberROM : boolean;  //remember the last selected ROM when closing and reopening.
 
       _bUseRealEmuIcons : Boolean;
@@ -178,6 +184,13 @@ Type
       Property UseImagesForROMs : Boolean Read _bRomImages Write _bRomImages;
       Property ClearFilter : Boolean Read _bClearFilter Write _bClearFilter;
       Property Joy : Boolean Read _bJoy Write _bJoy;
+      Property VideoDelay : Integer Read _iVideoDelay Write _iVideoDelay;
+      Property VideoSound : Boolean Read _bVideoSound Write _bVideoSound;
+      Property MediaBackColor : TColor Read _MediaBackColor Write _MediaBackColor;
+      Property MediaTextBackColor : TColor Read _MediaTextBackColor Write _MediaTextBackColor;
+      Property MediaTextFont : TFont Read _MediaTextFont;
+      Procedure LoadMediaPanelSettings(Ini : TMemIniFile);
+      Procedure SaveMediaPanelSettings(Ini : TMemIniFile);
       Property SaveColumnSize : Boolean Read _bSaveCols Write _bSaveCols;
       Property AddVersion : Boolean Read _bIncVersion Write _bIncVersion;
       Property IconSize : Integer Read _iIconSize Write _iIconSize;
@@ -694,6 +707,9 @@ begin
       //clear joy variable - boolean
       _bJoy := Ini.ReadBool('Main', 'ChkJoy', false);
 
+      //media panel: video and the look of images and text fields
+      LoadMediaPanelSettings(Ini);
+
       //remember ROM variable
       _bRememberROM := Ini.ReadBool('Main', 'ChkRememberROM', True);
 
@@ -1036,6 +1052,7 @@ begin
   inherited Create();
 
   _RatingsCustom := TStringList.Create;
+  _MediaTextFont := TFont.Create;
 
   _DatsUpToDate := True;
 
@@ -1056,6 +1073,7 @@ end;
 destructor TQPSettings.Destroy;
 begin
   FreeAndNil(_RatingsCustom);
+  FreeAndNil(_MediaTextFont);
   inherited Destroy();
 end;
 
@@ -1160,6 +1178,8 @@ begin
     Ini.WriteBool('Main', 'ChkClearFilter', _bClearFilter);
     Ini.WriteBool('Main', 'ChkRememberROM', _bRememberROM);
     Ini.WriteBool('Main', 'ChkJoy', _bJoy);
+
+    SaveMediaPanelSettings(Ini);
 
     Ini.WriteInteger('Main', 'TempExtrDir', Integer(RunOptions.ExtractMode));
     Ini.WriteString('Main', 'PwrScheme', RunOptions.GeneralPowerScheme);
@@ -1430,6 +1450,64 @@ begin
    finally
      FreeAndNil(Ini);
    end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+{-----------------------------------------------------------------------------}
+
+function FontStyleToInt(Style : TFontStyles) : Integer;
+begin
+  Result := 0;
+  if fsBold in Style then Result := Result or 1;
+  if fsItalic in Style then Result := Result or 2;
+  if fsUnderline in Style then Result := Result or 4;
+  if fsStrikeOut in Style then Result := Result or 8;
+end;
+
+function IntToFontStyle(Value : Integer) : TFontStyles;
+begin
+  Result := [];
+  if (Value and 1) <> 0 then Include(Result, fsBold);
+  if (Value and 2) <> 0 then Include(Result, fsItalic);
+  if (Value and 4) <> 0 then Include(Result, fsUnderline);
+  if (Value and 8) <> 0 then Include(Result, fsStrikeOut);
+end;
+
+{-----------------------------------------------------------------------------}
+
+// Media panel settings that apply to every system and tab: the video (General
+// Options) and the colours and text font (Appearance Options).
+Procedure TQPSettings.LoadMediaPanelSettings(Ini : TMemIniFile);
+begin
+  _iVideoDelay := Ini.ReadInteger('MediaPanel', 'VideoDelay', 3);
+  if _iVideoDelay < 0 then
+    _iVideoDelay := 0;
+  _bVideoSound := Ini.ReadBool('MediaPanel', 'VideoSound', False);
+
+  _MediaBackColor := TColor(Ini.ReadInteger('MediaPanel', 'BackColor', Integer(clBtnFace)));
+  _MediaTextBackColor := TColor(Ini.ReadInteger('MediaPanel', 'TextBackColor', Integer(clWindow)));
+
+  _MediaTextFont.Name := Ini.ReadString('MediaPanel', 'TextFontName', 'Tahoma');
+  _MediaTextFont.Size := Ini.ReadInteger('MediaPanel', 'TextFontSize', 8);
+  _MediaTextFont.Color := TColor(Ini.ReadInteger('MediaPanel', 'TextFontColor', Integer(clWindowText)));
+  _MediaTextFont.Style := IntToFontStyle(Ini.ReadInteger('MediaPanel', 'TextFontStyle', 0));
+end;
+
+{-----------------------------------------------------------------------------}
+
+Procedure TQPSettings.SaveMediaPanelSettings(Ini : TMemIniFile);
+begin
+  Ini.WriteInteger('MediaPanel', 'VideoDelay', _iVideoDelay);
+  Ini.WriteBool('MediaPanel', 'VideoSound', _bVideoSound);
+
+  Ini.WriteInteger('MediaPanel', 'BackColor', Integer(_MediaBackColor));
+  Ini.WriteInteger('MediaPanel', 'TextBackColor', Integer(_MediaTextBackColor));
+
+  Ini.WriteString('MediaPanel', 'TextFontName', _MediaTextFont.Name);
+  Ini.WriteInteger('MediaPanel', 'TextFontSize', _MediaTextFont.Size);
+  Ini.WriteInteger('MediaPanel', 'TextFontColor', Integer(_MediaTextFont.Color));
+  Ini.WriteInteger('MediaPanel', 'TextFontStyle', FontStyleToInt(_MediaTextFont.Style));
 end;
 
 {-----------------------------------------------------------------------------}

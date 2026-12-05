@@ -59,6 +59,20 @@ type
     VTShowCols: TVirtualStringTree;
     ChkToolRealIcons: TCheckBox;
     RadGrpDirExpand: TRadioGroup;
+    TabMediaPanel: TTabSheet;
+    lblMediaHint: TLabel;
+    GrpMediaColours: TGroupBox;
+    colMediaBack: TColorBox;
+    colMediaTextBack: TColorBox;
+    BtnMediaDefaults: TButton;
+    GrpMediaFont: TGroupBox;
+    lblMediaFontStyle: TLabel;
+    lblMediaFontSize: TLabel;
+    lblMediaFontName: TLabel;
+    ShpMediaFontColour: TShape;
+    BtnMediaFontChange: TButton;
+    procedure BtnMediaDefaultsClick(Sender: TObject);
+    procedure BtnMediaFontChangeClick(Sender: TObject);
     procedure TxtBGImagePathChange(Sender: TObject);
 
     procedure VTTreesFocusChanging(Sender: TBaseVirtualTree; OldNode,
@@ -80,6 +94,9 @@ type
       Colour: TShape);
     Procedure LoadVTConfig(Index : Integer);
     Procedure SaveVTConfig(Index : Integer);
+    Procedure ShowMediaFont(aFont : TFont);
+    Procedure LoadMediaPanel();
+    Procedure SaveMediaPanel();
   public
     { Public declarations }
   end;
@@ -321,6 +338,8 @@ begin
 
   end; //end of WITH block
 
+  LoadMediaPanel();
+
 end;
 
 {-----------------------------------------------------------------------------}
@@ -403,6 +422,9 @@ begin
     else
       WindowLayout := qpwNormal; //something went wrong put it back to normal..
 
+    //media panel colours and text font
+    SaveMediaPanel();
+
     //now save the settings
     Settings.SaveAllSettings();
 
@@ -470,6 +492,89 @@ begin
     if OldNode <> nil then
       Self.SaveVTConfig(OldNode.Index);
     Self.LoadVTConfig(NewNode.Index);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+{-----------------------------------------------------------------------------}
+{ Media Panel page: colours and text font for all systems and tabs            }
+{-----------------------------------------------------------------------------}
+
+Procedure TFrmAppearanceOptions.ShowMediaFont(aFont : TFont);
+begin
+  lblMediaFontName.Caption := aFont.Name;
+  lblMediaFontSize.Caption := IntToStr(aFont.Size);
+  ShpMediaFontColour.Brush.Color := aFont.Color;
+
+  lblMediaFontStyle.Caption := '';
+  if fsBold in aFont.Style then
+    lblMediaFontStyle.Caption := lblMediaFontStyle.Caption + 'Bold ';
+  if fsItalic in aFont.Style then
+    lblMediaFontStyle.Caption := lblMediaFontStyle.Caption + 'Italic ';
+  if fsUnderline in aFont.Style then
+    lblMediaFontStyle.Caption := lblMediaFontStyle.Caption + 'Underline ';
+  if fsStrikeOut in aFont.Style then
+    lblMediaFontStyle.Caption := lblMediaFontStyle.Caption + 'Strikethrough ';
+end;
+
+{-----------------------------------------------------------------------------}
+
+Procedure TFrmAppearanceOptions.LoadMediaPanel();
+begin
+  colMediaBack.Selected := MainFrm.Settings.MediaBackColor;
+  colMediaTextBack.Selected := MainFrm.Settings.MediaTextBackColor;
+  ShowMediaFont(MainFrm.Settings.MediaTextFont);
+end;
+
+{-----------------------------------------------------------------------------}
+
+Procedure TFrmAppearanceOptions.SaveMediaPanel();
+var
+  aFont : TFont;
+begin
+  MainFrm.Settings.MediaBackColor := colMediaBack.Selected;
+  MainFrm.Settings.MediaTextBackColor := colMediaTextBack.Selected;
+
+  aFont := MainFrm.Settings.MediaTextFont;
+  aFont.Name := lblMediaFontName.Caption;
+  aFont.Size := StrToIntDef(lblMediaFontSize.Caption, 8);
+  aFont.Color := ShpMediaFontColour.Brush.Color;
+  aFont.Style := [];
+  if Pos('Bold', lblMediaFontStyle.Caption) <> 0 then
+    aFont.Style := aFont.Style + [fsBold];
+  if Pos('Italic', lblMediaFontStyle.Caption) <> 0 then
+    aFont.Style := aFont.Style + [fsItalic];
+  if Pos('Underline', lblMediaFontStyle.Caption) <> 0 then
+    aFont.Style := aFont.Style + [fsUnderline];
+  if Pos('Strikethrough', lblMediaFontStyle.Caption) <> 0 then
+    aFont.Style := aFont.Style + [fsStrikeOut];
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TFrmAppearanceOptions.BtnMediaFontChangeClick(Sender: TObject);
+begin
+  FontChange(Self, lblMediaFontName, lblMediaFontSize, lblMediaFontStyle, ShpMediaFontColour);
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TFrmAppearanceOptions.BtnMediaDefaultsClick(Sender: TObject);
+var
+  aFont : TFont;
+begin
+  colMediaBack.Selected := clBtnFace;
+  colMediaTextBack.Selected := clWindow;
+  aFont := TFont.Create;
+  try
+    aFont.Name := 'Tahoma';
+    aFont.Size := 8;
+    aFont.Color := clWindowText;
+    aFont.Style := [];
+    ShowMediaFont(aFont);
+  finally
+    FreeAndNil(aFont);
   end;
 end;
 

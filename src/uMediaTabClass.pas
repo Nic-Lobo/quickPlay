@@ -18,8 +18,6 @@ type
     _MAMEUseParentForSearch : Boolean;
     _InfoTab : String; //caption of a text tab whose text is shown below the images ('' = off)
     _VideoPaths : TStringList; //folders searched for a video of the game (image tabs only)
-    _VideoDelay : Integer;     //seconds the screenshot is shown before the video starts
-    _VideoSound : Boolean;     //play the video with sound (default: muted)
 
     _ThumbOpt : TJTabThumbNailOpt;
     _ImagesOpt : TJTabImagesOpt;
@@ -50,8 +48,6 @@ type
     Property FilesFound : TStringList read _Found write _Found;
     Property InfoTab : String read _InfoTab write _InfoTab;
     Property VideoPaths : TStringList read _VideoPaths write _VideoPaths;
-    Property VideoDelay : Integer read _VideoDelay write _VideoDelay;
-    Property VideoSound : Boolean read _VideoSound write _VideoSound;
     Property MAMEuseParentForSearch : Boolean read _MAMEUseParentForSearch write _MAMEUseParentForSearch;
     Property Paths : TStringList read _Paths write _Paths;
     Property SearchInROMPath : Boolean read _SearchInROMPath write _SearchInROMPath;
@@ -96,8 +92,6 @@ begin
   _Found := TStringList.Create;
   _TextOpt := TFont.Create;
   _VideoPaths := TStringList.Create;
-  _VideoDelay := 3;
-  _VideoSound := False;
 
   //create sensible default values where appropriate.
   _Enabled := False;
@@ -382,8 +376,9 @@ begin
           _Found.Delete(i);
 
        TTabImageViewer(useTab.Controls[0]).LoadImages(_Found, _ImagesOpt);
-       //a video of the game (if there is one) replaces the screenshot after a few seconds.
-       TTabImageViewer(useTab.Controls[0]).SetVideo(FindVideo(ROMObj), _VideoDelay, _VideoSound);
+       //a video of the game (if there is one) replaces the screenshot after a few
+       //seconds (delay and sound are global settings).
+       TTabImageViewer(useTab.Controls[0]).SetVideo(FindVideo(ROMObj));
     end;
     //these also need adding to the panel un uMediaPanelClasses
     jtabMameInfo :  MameDatLookup('mameinfo', useTab, ROMObj, SettingsPath);

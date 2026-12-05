@@ -1158,6 +1158,144 @@ object FrmAppearanceOptions: TFrmAppearanceOptions
           end>
       end
     end
+    object TabMediaPanel: TTabSheet
+      Caption = 'Media Panel'
+      object lblMediaHint: TLabel
+        Left = 390
+        Top = 29
+        Width = 470
+        Height = 120
+        AutoSize = False
+        Caption = 
+          'These settings apply to all systems and media tabs: the area aro' +
+          'und screenshots and videos, and every text field (the info below' +
+          ' the images and text tabs like History or MAME Info).'
+        WordWrap = True
+      end
+      object GrpMediaColours: TGroupBox
+        Left = 20
+        Top = 21
+        Width = 346
+        Height = 155
+        Caption = 'Colours'
+        TabOrder = 0
+        object TLabel
+          Left = 9
+          Top = 29
+          Width = 90
+          Height = 17
+          Caption = 'Image / Video'
+        end
+        object TLabel
+          Left = 9
+          Top = 68
+          Width = 100
+          Height = 17
+          Caption = 'Text background'
+        end
+        object colMediaBack: TColorBox
+          Left = 116
+          Top = 22
+          Width = 220
+          Height = 22
+          Style = [cbStandardColors, cbExtendedColors, cbSystemColors, cbCustomColor]
+          Selected = clBtnFace
+          ItemHeight = 16
+          TabOrder = 0
+        end
+        object colMediaTextBack: TColorBox
+          Left = 116
+          Top = 61
+          Width = 220
+          Height = 22
+          Style = [cbStandardColors, cbExtendedColors, cbSystemColors, cbCustomColor]
+          Selected = clWindow
+          ItemHeight = 16
+          TabOrder = 1
+        end
+        object BtnMediaDefaults: TButton
+          Left = 230
+          Top = 108
+          Width = 106
+          Height = 32
+          Caption = '&Defaults'
+          TabOrder = 2
+          OnClick = BtnMediaDefaultsClick
+        end
+      end
+      object GrpMediaFont: TGroupBox
+        Left = 20
+        Top = 196
+        Width = 346
+        Height = 137
+        Caption = 'Text Font'
+        TabOrder = 1
+        object lblMediaFontStyle: TLabel
+          Left = 63
+          Top = 111
+          Width = 4
+          Height = 17
+        end
+        object lblMediaFontSize: TLabel
+          Left = 63
+          Top = 51
+          Width = 8
+          Height = 17
+          Caption = '8'
+        end
+        object lblMediaFontName: TLabel
+          Left = 63
+          Top = 21
+          Width = 50
+          Height = 17
+          Caption = 'Tahoma'
+        end
+        object TLabel
+          Left = 10
+          Top = 111
+          Width = 30
+          Height = 17
+          Caption = 'Style'
+        end
+        object TLabel
+          Left = 10
+          Top = 81
+          Width = 40
+          Height = 17
+          Caption = 'Colour'
+        end
+        object TLabel
+          Left = 10
+          Top = 51
+          Width = 23
+          Height = 17
+          Caption = 'Size'
+        end
+        object TLabel
+          Left = 10
+          Top = 21
+          Width = 35
+          Height = 17
+          Caption = 'Name'
+        end
+        object ShpMediaFontColour: TShape
+          Left = 63
+          Top = 78
+          Width = 64
+          Height = 23
+          Brush.Color = clBlack
+        end
+        object BtnMediaFontChange: TButton
+          Left = 230
+          Top = 101
+          Width = 106
+          Height = 32
+          Caption = 'Change'
+          TabOrder = 0
+          OnClick = BtnMediaFontChangeClick
+        end
+      end
+    end
   end
   object BtnOK: TButton
     Left = 677

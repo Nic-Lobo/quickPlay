@@ -52,7 +52,7 @@ type
     { Public declarations }
     ImageList : TStringList;
     procedure LoadImages(inFiles : TStrings; Opt : TJTabImagesOpt);
-    procedure SetVideo(const FileName : String; DelaySeconds : Integer; Sound : Boolean);
+    procedure SetVideo(const FileName : String);
     procedure StopVideo();
     procedure ShowInfoText(inText : TStrings; useFont : TFont);
     procedure HideInfoText();
@@ -135,6 +135,11 @@ begin
   StopVideo;
   _VideoFile := '';
 
+  //background around the image and the video (Appearance Options -> Media Panel)
+  PanImageArea.ParentBackground := False;
+  PanImageArea.Color := MainFrm.Settings.MediaBackColor;
+  _Video.Color := MainFrm.Settings.MediaBackColor;
+
   ImageList.Clear;
   ImageList.Assign(inFiles);
 
@@ -150,7 +155,8 @@ begin
     //load the first image found.
     _CurrentIndex := 0;
     ChangePicture(_CurrentIndex);
-    if Opt.ShowControlBar then
+    //the bar with the arrows and '1 of 3' only makes sense with more than one image.
+    if Opt.ShowControlBar and (ImageList.Count > 1) then
       PanImgControls.Show
     else
       PanImgControls.Hide;
@@ -172,8 +178,9 @@ end;
 // system/folder view does.  The splitter lets the user resize it.
 procedure TtabImageViewer.ShowInfoText(inText : TStrings; useFont : TFont);
 begin
-  if useFont <> nil then
-    memoInfo.Font.Assign(useFont);
+  //global font and background of the text fields (Appearance Options -> Media Panel)
+  memoInfo.Font.Assign(MainFrm.Settings.MediaTextFont);
+  memoInfo.Color := MainFrm.Settings.MediaTextBackColor;
   memoInfo.ScrollBars := ssVertical;
   memoInfo.WordWrap := True;
 
@@ -315,15 +322,19 @@ end;
 {-----------------------------------------------------------------------------}
 
 // shows FileName (a video of the game) in place of the screenshot once the
-// screenshot has been shown for DelaySeconds.  FileName = '' means no video.
-procedure TtabImageViewer.SetVideo(const FileName : String; DelaySeconds : Integer; Sound : Boolean);
+// screenshot has been shown for a while.  FileName = '' means no video.
+// The delay and the sound are global settings (General Options).
+procedure TtabImageViewer.SetVideo(const FileName : String);
+var
+  DelaySeconds : Integer;
 begin
   StopVideo;
   _VideoFile := FileName;
-  _VideoSound := Sound;
+  _VideoSound := MainFrm.Settings.VideoSound;
   if (_VideoFile = '') or not VideoPlaybackAvailable then
     Exit;
 
+  DelaySeconds := MainFrm.Settings.VideoDelay;
   if DelaySeconds < 0 then
     DelaySeconds := 0;
   _VideoTimer.Interval := DelaySeconds * 1000 + 50;

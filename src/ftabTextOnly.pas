@@ -18,11 +18,16 @@ type
 
 implementation
 
+uses fMain;
+
 {$R *.dfm}
 
+// useFont isn't used any more: all text fields use the global font and
+// background colour (Appearance Options -> Media Panel).
 Procedure TtabTextOnly.LoadText(inText : TStrings; useFont : TFont);
 begin
-  memoText.Font.Assign(useFont);
+  memoText.Font.Assign(MainFrm.Settings.MediaTextFont);
+  memoText.Color := MainFrm.Settings.MediaTextBackColor;
   memoText.ScrollBars := ssVertical;  //feature request #25 - word wrap history and info....
   memoText.WordWrap := True;
 
