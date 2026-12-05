@@ -342,6 +342,9 @@ begin
   StopVideo;
   _VideoFile := FileName;
   _VideoSound := MainFrm.Settings.VideoSound;
+  //videos switched off in General Options or for now with F3
+  if not MainFrm.VideosActive then
+    _VideoFile := '';
   if (_VideoFile = '') or not VideoPlaybackAvailable then
     Exit;
 

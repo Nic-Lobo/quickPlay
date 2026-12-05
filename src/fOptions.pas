@@ -19,10 +19,16 @@ type
     ChkAutoDel: TCheckBox;
     ChkClearFilter: TCheckBox;
     ChkJoy: TCheckBox;
+    GrpMedia: TGroupBox;
     lblVideoDelay: TLabel;
     lblVideoSeconds: TLabel;
+    lblRandomAfter: TLabel;
+    lblRandomSeconds: TLabel;
+    ChkVideoEnabled: TCheckBox;
     TxtVideoDelay: TSpinEdit;
     ChkVideoSound: TCheckBox;
+    ChkRandomEnabled: TCheckBox;
+    TxtRandomDelay: TSpinEdit;
     GrpDefaultIni: TPanel;
     BtnDelReg: TButton;
     GrpReset: TPanel;
@@ -119,7 +125,10 @@ begin
       Settings.UseRunDlg := ChkRunDlg.Checked;
       Settings.ClearFilter := ChkClearFilter.Checked;
       Settings.Joy := ChkJoy.Checked;
+      Settings.VideoEnabled := ChkVideoEnabled.Checked;
       Settings.VideoDelay := TxtVideoDelay.Value;
+      Settings.RandomEnabled := ChkRandomEnabled.Checked;
+      Settings.RandomDelay := TxtRandomDelay.Value;
       Settings.VideoSound := ChkVideoSound.Checked;
       Settings.RememberLast := ChkRememberROM.Checked;
 
@@ -179,7 +188,10 @@ begin
     ChkRunDlg.Checked := Settings.UseRunDlg;
     ChkClearFilter.Checked := Settings.ClearFilter;
     ChkJoy.Checked := Settings.Joy;
+    ChkVideoEnabled.Checked := Settings.VideoEnabled;
     TxtVideoDelay.Value := Settings.VideoDelay;
+    ChkRandomEnabled.Checked := Settings.RandomEnabled;
+    TxtRandomDelay.Value := Settings.RandomDelay;
     ChkVideoSound.Checked := Settings.VideoSound;
     ChkRememberROM.Checked := Settings.RememberLast;
 

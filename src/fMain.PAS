@@ -671,6 +671,13 @@ type
     _Pad : TXInputPad;
     _MnuInfoText : TMenuItem;
     _KeepListSize : Boolean;  //window size changes go to the media panel
+    _MnuVideos : TMenuItem;   //F3: videos off/on for this session
+    _MnuRandom : TMenuItem;   //F4: random game off/on for this session
+    _VideosOff : Boolean;
+    _RandomOff : Boolean;
+    _RandomTimer : TTimer;
+    _LastPadTick : Cardinal;     //last gamepad button (not seen by GetLastInputInfo)
+    _LastRandomTick : Cardinal;  //last random selection (or return to QuickPlay)
     _LastContentW, _LastContentH : Integer;
     procedure WMKeepListSize(var Msg : TMessage); message WM_QP_KEEPLISTSIZE;
     procedure PadButton(Sender: TObject; Button: TPadButton);
@@ -678,6 +685,10 @@ type
     procedure PadSendKey(Tree : TBaseVirtualTree; Key : Word);
     procedure PadEnsureFocusedNode(Tree : TBaseVirtualTree);
     procedure ToggleInfoText(Sender: TObject);
+    procedure ToggleVideos(Sender: TObject);
+    procedure ToggleRandom(Sender: TObject);
+    procedure RandomTimerTimer(Sender: TObject);
+    procedure SelectRandomROM();
 
 
     Function GetROM(cNode : PVirtualNode) : TQPRom;
@@ -695,6 +706,10 @@ type
     Property WindowLayout : Integer read _WindowLayout write _WindowLayout;
     Property ROMStatusBar : String write SetROMStatusText;
     Property CompressStatusBar : String write SetCompressStatusText;
+    //videos are switched on in General Options and not off with F3
+    function VideosActive() : Boolean;
+    //status bar: info text, videos and random game on/off with their keys
+    procedure UpdateModeStatus();
 
     procedure BuildFavMenu();
     procedure ClearROMIcons();
@@ -2076,6 +2091,8 @@ var
   end;
 
 begin
+  //any gamepad button counts as input for the random game selection
+  _LastPadTick := GetTickCount;
   if not Settings.Joy then
     Exit;
   //only when QuickPlay itself is in front (not a running game, not a dialog)
@@ -2149,6 +2166,164 @@ begin
     _MnuInfoText.Checked := _MediaSearch.ShowInfoText;
   if pgMediaPanel.PageCount > 0 then
     _MediaSearch.DoTabChange(pgMediaPanel);
+  UpdateModeStatus();
+end;
+
+{-----------------------------------------------------------------------------}
+
+function TMainFrm.VideosActive() : Boolean;
+begin
+  Result := Settings.VideoEnabled and not _VideosOff;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.UpdateModeStatus();
+var
+  Txt : String;
+begin
+  if (StatusBar = nil) or (StatusBar.Panels.Count < 2) then
+    Exit;
+
+  if (_MediaSearch = nil) or _MediaSearch.ShowInfoText then
+    Txt := 'Info on (Space)'
+  else
+    Txt := 'Info off (Space)';
+
+  if not Settings.VideoEnabled then
+    Txt := Txt + '    Videos disabled (Options)'
+  else if _VideosOff then
+    Txt := Txt + '    Videos off (F3)'
+  else
+    Txt := Txt + '    Videos on (F3)';
+
+  if not Settings.RandomEnabled then
+    Txt := Txt + '    Random disabled (Options)'
+  else if _RandomOff then
+    Txt := Txt + '    Random off (F4)'
+  else
+    Txt := Txt + '    Random on (F4)';
+
+  StatusBar.Panels[1].Text := Txt;
+
+  if _MnuVideos <> nil then
+  begin
+    _MnuVideos.Enabled := Settings.VideoEnabled;
+    _MnuVideos.Checked := VideosActive;
+  end;
+  if _MnuRandom <> nil then
+  begin
+    _MnuRandom.Enabled := Settings.RandomEnabled;
+    _MnuRandom.Checked := Settings.RandomEnabled and not _RandomOff;
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// F3: videos off/on until QuickPlay is closed.
+procedure TMainFrm.ToggleVideos(Sender: TObject);
+begin
+  if not Settings.VideoEnabled then
+    Exit;
+  _VideosOff := not _VideosOff;
+  UpdateModeStatus();
+  //show the current game again: stops or starts its video.
+  if pgMediaPanel.PageCount > 0 then
+    _MediaSearch.DoTabChange(pgMediaPanel);
+end;
+
+{-----------------------------------------------------------------------------}
+
+// F4: random game off/on until QuickPlay is closed.
+procedure TMainFrm.ToggleRandom(Sender: TObject);
+begin
+  if not Settings.RandomEnabled then
+    Exit;
+  _RandomOff := not _RandomOff;
+  _LastRandomTick := GetTickCount;
+  UpdateModeStatus();
+end;
+
+{-----------------------------------------------------------------------------}
+
+// Every second: after RandomDelay seconds without any input (keyboard, mouse,
+// gamepad) a random game of the shown list is selected - not started - so its
+// screenshot and video are shown.  Then again every RandomDelay seconds.
+procedure TMainFrm.RandomTimerTimer(Sender: TObject);
+var
+  LII : TLastInputInfo;
+  LastInput, NowTick : Cardinal;
+begin
+  if not Settings.RandomEnabled or _RandomOff then
+    Exit;
+
+  NowTick := GetTickCount;
+  //only while QuickPlay itself is in front: not while a game runs, not
+  //minimised, no dialog open.  The time starts again when coming back.
+  if (not Application.Active) or (Screen.ActiveForm <> Self) or
+     (WindowState = wsMinimized) or VTRoms.IsEditing then
+  begin
+    _LastRandomTick := NowTick;
+    Exit;
+  end;
+
+  LII.cbSize := SizeOf(LII);
+  if not GetLastInputInfo(LII) then
+    Exit;
+
+  LastInput := LII.dwTime;
+  if Integer(_LastPadTick - LastInput) > 0 then
+    LastInput := _LastPadTick;
+  if Integer(_LastRandomTick - LastInput) > 0 then
+    LastInput := _LastRandomTick;
+
+  if (NowTick - LastInput) >= Cardinal(Settings.RandomDelay) * 1000 then
+  begin
+    _LastRandomTick := NowTick;
+    SelectRandomROM();
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.SelectRandomROM();
+var
+  Node : PVirtualNode;
+  Count, Pick : Integer;
+begin
+  //count the games shown in the list (filtered ones aren't visible)
+  Count := 0;
+  Node := VTRoms.GetFirstVisible;
+  while Node <> nil do
+  begin
+    if VTRoms.GetNodeLevel(Node) = 0 then
+      Inc(Count);
+    Node := VTRoms.GetNextVisible(Node);
+  end;
+  if Count < 2 then
+    Exit;
+
+  //a different game than the one selected now
+  repeat
+    Pick := Random(Count);
+    Node := VTRoms.GetFirstVisible;
+    while Node <> nil do
+    begin
+      if VTRoms.GetNodeLevel(Node) = 0 then
+      begin
+        if Pick = 0 then
+          Break;
+        Dec(Pick);
+      end;
+      Node := VTRoms.GetNextVisible(Node);
+    end;
+  until (Node <> nil) and (Node <> VTRoms.FocusedNode);
+
+  //select it like a click would (OnChange shows its media), but don't run it
+  VTRoms.ClearSelection;
+  VTRoms.FocusedNode := Node;
+  VTRoms.Selected[Node] := True;
+  VTRoms.ScrollIntoView(Node, True);
 end;
 
 {-----------------------------------------------------------------------------}
@@ -3882,6 +4057,10 @@ begin
     pref.ShowModal;
     //'Joystick support' may have changed
     _Pad.Enabled := Settings.Joy;
+    //videos or random game may have been switched on/off
+    UpdateModeStatus();
+    if pgMediaPanel.PageCount > 0 then
+      _MediaSearch.DoTabChange(pgMediaPanel);
 
   finally
     FreeAndNil(pref);
@@ -4281,7 +4460,8 @@ begin
 
   //create the compression wrapper object.
   uQPCompObj.Compression := TQPCompressObj.Create(Settings.Paths.CfgDir);
-  CompressStatusBar := 'Compression Support - ' + uQPCompObj.Compression.ListCompressorsByName(cmRead);
+  //the second status bar panel shows what Space, F3 and F4 have switched.
+  UpdateModeStatus();
 
   SystemList := TObjectList.Create(True);
   EmuList := TQPEmuList.Create(Settings.Paths.CfgDir + 'Emulators.ini', Settings.AllowWrite);
@@ -4308,6 +4488,27 @@ begin
   _MnuInfoText.Checked := True;
   _MnuInfoText.OnClick := ToggleInfoText;
   View1.Add(_MnuInfoText);
+
+  //F3: videos off/on, F4: random game off/on - for this session only, the
+  //General Options switch them on or off for good.
+  _MnuVideos := TMenuItem.Create(Self);
+  _MnuVideos.Caption := 'Play &Videos';
+  _MnuVideos.ShortCut := VK_F3;
+  _MnuVideos.OnClick := ToggleVideos;
+  View1.Add(_MnuVideos);
+
+  _MnuRandom := TMenuItem.Create(Self);
+  _MnuRandom.Caption := 'Select &Random Game when idle';
+  _MnuRandom.ShortCut := VK_F4;
+  _MnuRandom.OnClick := ToggleRandom;
+  View1.Add(_MnuRandom);
+
+  Randomize;
+  _RandomTimer := TTimer.Create(Self);
+  _RandomTimer.Interval := 1000;
+  _RandomTimer.OnTimer := RandomTimerTimer;
+  _LastRandomTick := GetTickCount;
+  _LastPadTick := _LastRandomTick;
 
   //game controller support (XInput), switched on/off with 'Joystick support'
   _Pad := TXInputPad.Create;

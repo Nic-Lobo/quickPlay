@@ -63,7 +63,10 @@ Type
       _bClearFilter : boolean;  //clear the ROMs filter when changing directory.
       _bJoy : boolean;          //joystick support
       //media panel (global for all systems and tabs)
+      _bVideoEnabled : Boolean;       //play videos in image tabs at all
       _iVideoDelay : Integer;         //seconds a screenshot is shown before its video
+      _bRandomEnabled : Boolean;      //select a random game when there's no input
+      _iRandomDelay : Integer;        //seconds without input before that
       _bVideoSound : Boolean;         //play the videos with sound
       _MediaBackColor : TColor;       //background around images and videos
       _MediaTextBackColor : TColor;   //background of the text fields
@@ -186,7 +189,10 @@ Type
       Property UseImagesForROMs : Boolean Read _bRomImages Write _bRomImages;
       Property ClearFilter : Boolean Read _bClearFilter Write _bClearFilter;
       Property Joy : Boolean Read _bJoy Write _bJoy;
+      Property VideoEnabled : Boolean Read _bVideoEnabled Write _bVideoEnabled;
       Property VideoDelay : Integer Read _iVideoDelay Write _iVideoDelay;
+      Property RandomEnabled : Boolean Read _bRandomEnabled Write _bRandomEnabled;
+      Property RandomDelay : Integer Read _iRandomDelay Write _iRandomDelay;
       Property VideoSound : Boolean Read _bVideoSound Write _bVideoSound;
       Property MediaBackColor : TColor Read _MediaBackColor Write _MediaBackColor;
       Property MediaTextBackColor : TColor Read _MediaTextBackColor Write _MediaTextBackColor;
@@ -1488,6 +1494,11 @@ end;
 // Options) and the colours and text font (Appearance Options).
 Procedure TQPSettings.LoadMediaPanelSettings(Ini : TMemIniFile);
 begin
+  _bVideoEnabled := Ini.ReadBool('MediaPanel', 'VideoEnabled', True);
+  _bRandomEnabled := Ini.ReadBool('MediaPanel', 'RandomEnabled', True);
+  _iRandomDelay := Ini.ReadInteger('MediaPanel', 'RandomDelay', 30);
+  if _iRandomDelay < 5 then
+    _iRandomDelay := 5;
   _iVideoDelay := Ini.ReadInteger('MediaPanel', 'VideoDelay', 3);
   if _iVideoDelay < 0 then
     _iVideoDelay := 0;
@@ -1509,6 +1520,9 @@ end;
 
 Procedure TQPSettings.SaveMediaPanelSettings(Ini : TMemIniFile);
 begin
+  Ini.WriteBool('MediaPanel', 'VideoEnabled', _bVideoEnabled);
+  Ini.WriteBool('MediaPanel', 'RandomEnabled', _bRandomEnabled);
+  Ini.WriteInteger('MediaPanel', 'RandomDelay', _iRandomDelay);
   Ini.WriteInteger('MediaPanel', 'VideoDelay', _iVideoDelay);
   Ini.WriteBool('MediaPanel', 'VideoSound', _bVideoSound);
 

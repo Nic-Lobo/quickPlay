@@ -3,7 +3,7 @@ object PrefForm: TPrefForm
   Top = 375
   BorderStyle = bsDialog
   Caption = 'General Options'
-  ClientHeight = 491
+  ClientHeight = 591
   ClientWidth = 683
   Color = clBtnFace
   ParentFont = True
@@ -14,7 +14,7 @@ object PrefForm: TPrefForm
   TextHeight = 16
   object BtnOk: TButton
     Left = 482
-    Top = 453
+    Top = 553
     Width = 93
     Height = 31
     Caption = '&OK'
@@ -25,7 +25,7 @@ object PrefForm: TPrefForm
   end
   object BtnCancel: TButton
     Left = 581
-    Top = 453
+    Top = 553
     Width = 92
     Height = 31
     Caption = '&Cancel'
@@ -36,7 +36,7 @@ object PrefForm: TPrefForm
     Left = 0
     Top = 64
     Width = 683
-    Height = 385
+    Height = 485
     ActivePage = TabSheet1
     Align = alTop
     TabOrder = 0
@@ -157,43 +157,6 @@ object PrefForm: TPrefForm
           ShowHint = True
           TabOrder = 7
         end
-        object lblVideoDelay: TLabel
-          Left = 16
-          Top = 162
-          Width = 109
-          Height = 16
-          Caption = 'Show video after'
-        end
-        object lblVideoSeconds: TLabel
-          Left = 200
-          Top = 162
-          Width = 52
-          Height = 16
-          Caption = 'seconds'
-        end
-        object TxtVideoDelay: TSpinEdit
-          Left = 135
-          Top = 157
-          Width = 58
-          Height = 26
-          Hint = 
-            'Media panel: how long a screenshot is shown before the video of ' +
-            'the game starts'
-          MaxValue = 60
-          MinValue = 0
-          ParentShowHint = False
-          ShowHint = True
-          TabOrder = 8
-          Value = 3
-        end
-        object ChkVideoSound: TCheckBox
-          Left = 335
-          Top = 162
-          Width = 306
-          Height = 21
-          Caption = 'Play videos with sound'
-          TabOrder = 9
-        end
       end
       object GrpDefaultIni: TPanel
         Left = 10
@@ -243,6 +206,99 @@ object PrefForm: TPrefForm
           Caption = 'Reset Totals'
           TabOrder = 0
           OnClick = BtnResetClick
+        end
+      end
+      object GrpMedia: TGroupBox
+        Left = 10
+        Top = 333
+        Width = 661
+        Height = 112
+        Caption = 'Media Panel'
+        TabOrder = 3
+        object lblVideoDelay: TLabel
+          Left = 335
+          Top = 27
+          Width = 67
+          Height = 16
+          Caption = 'Start after'
+        end
+        object lblVideoSeconds: TLabel
+          Left = 475
+          Top = 27
+          Width = 52
+          Height = 16
+          Caption = 'seconds'
+        end
+        object lblRandomAfter: TLabel
+          Left = 335
+          Top = 83
+          Width = 105
+          Height = 16
+          Caption = 'after no input for'
+        end
+        object lblRandomSeconds: TLabel
+          Left = 515
+          Top = 83
+          Width = 52
+          Height = 16
+          Caption = 'seconds'
+        end
+        object ChkVideoEnabled: TCheckBox
+          Left = 16
+          Top = 25
+          Width = 300
+          Height = 21
+          Hint = 'F3 switches the videos off (and on) until QuickPlay is restarted'
+          Caption = 'Play videos in image tabs (F3)'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 0
+        end
+        object TxtVideoDelay: TSpinEdit
+          Left = 410
+          Top = 22
+          Width = 58
+          Height = 26
+          Hint = 
+            'How long a screenshot is shown before the video of the game star' +
+            'ts'
+          MaxValue = 60
+          MinValue = 0
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 1
+          Value = 3
+        end
+        object ChkVideoSound: TCheckBox
+          Left = 16
+          Top = 53
+          Width = 300
+          Height = 21
+          Caption = 'Play videos with sound'
+          TabOrder = 2
+        end
+        object ChkRandomEnabled: TCheckBox
+          Left = 16
+          Top = 81
+          Width = 310
+          Height = 21
+          Hint = 
+            'Selects a random game of the list (doesn'#39't start it). F4 switch' +
+            'es it off (and on) until QuickPlay is restarted'
+          Caption = 'Select a random game (F4)'
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 3
+        end
+        object TxtRandomDelay: TSpinEdit
+          Left = 450
+          Top = 78
+          Width = 58
+          Height = 26
+          MaxValue = 3600
+          MinValue = 5
+          TabOrder = 4
+          Value = 30
         end
       end
     end
