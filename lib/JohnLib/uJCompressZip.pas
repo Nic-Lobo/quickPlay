@@ -136,7 +136,7 @@ var
   Files : TStringDynArray;
   Masks : TStringList;
   i, m : Integer;
-  BaseDir, RelName : String;
+  BaseDir, RelName, SubDir, FileMask : String;
 begin
   BaseDir := IncludeTrailingPathDelimiter(Directory);
   Masks := TStringList.Create;
@@ -152,7 +152,15 @@ begin
         try
           for m := 0 to Masks.Count-1 do
           begin
-            Files := TDirectory.GetFiles(BaseDir, Masks[m], TSearchOption.soAllDirectories);
+            //a mask may contain a sub folder ('data\*.*', as the backup uses):
+            //search that folder with the file part of the mask.
+            SubDir := BaseDir + ExtractFilePath(Masks[m]);
+            if not DirectoryExists(SubDir) then
+              continue;
+            FileMask := ExtractFileName(Masks[m]);
+            if FileMask = '' then
+              FileMask := '*.*';
+            Files := TDirectory.GetFiles(SubDir, FileMask, TSearchOption.soAllDirectories);
             for i := 0 to High(Files) do
             begin
               RelName := ToZipName(ExtractRelativePath(BaseDir, Files[i]));
