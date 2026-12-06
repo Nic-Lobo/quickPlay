@@ -386,9 +386,12 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-// the delay is over (step 1): darken the screenshot.  While the video is being
-// opened the timer is used as a time limit instead.
+// the delay is over (step 1): a still of the screenshot covers the area, and
+// the video is opened behind it, unseen.  While the video is being opened the
+// timer is used as a time limit.
 procedure TtabImageViewer.VideoTimerTimer(Sender : TObject);
+var
+  Still : TBitmap;
 begin
   if _Phase = vphStarting then
   begin
@@ -409,22 +412,14 @@ begin
   _SlideShowWasOn := TimerImgs.Enabled;
   TimerImgs.Enabled := False;
 
-  _Phase := vphFadeOut;
-  _Fade.Fade(VideoScreenRect, 0, 255, 600, FadeOutDone);
-end;
-
-{-----------------------------------------------------------------------------}
-
-// step 2: the screenshot is black, put the video behind the black and open it.
-procedure TtabImageViewer.FadeOutDone(Sender : TObject);
-begin
-  if _Phase <> vphFadeOut then
-    Exit;
-
-  if not PanImageArea.Showing then
-  begin
-    StopVideo;
-    Exit;
+  //the screenshot as it is on screen now (with the background around it)
+  Still := TBitmap.Create;
+  try
+    Still.SetSize(imgViewer.Width, imgViewer.Height);
+    PanImageArea.PaintTo(Still.Canvas.Handle, -imgViewer.Left, -imgViewer.Top);
+    _Fade.ShowStill(VideoScreenRect, Still);
+  finally
+    FreeAndNil(Still);
   end;
 
   _Phase := vphStarting;
@@ -446,13 +441,34 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-// step 3: the video runs, bring it up from black.
+// step 2: the video is really there.  Hold it at its start and darken the
+// screenshot (still) to black.
 procedure TtabImageViewer.VideoStarted(Sender : TObject);
 begin
   if _Phase <> vphStarting then
     Exit;
   _VideoTimer.Enabled := False;
+  _Video.HoldVideo;
+  _Phase := vphFadeOut;
+  _Fade.Darken(0, 255, 600, FadeOutDone);
+end;
+
+{-----------------------------------------------------------------------------}
+
+// step 3: black - let the video go on and bring it up from black.
+procedure TtabImageViewer.FadeOutDone(Sender : TObject);
+begin
+  if _Phase <> vphFadeOut then
+    Exit;
+
+  if not PanImageArea.Showing then
+  begin
+    StopVideo;
+    Exit;
+  end;
+
   _Phase := vphFadeIn;
+  _Video.ResumeVideo;
   _Fade.Fade(VideoScreenRect, 255, 0, 900, FadeInDone);
 end;
 
@@ -467,17 +483,12 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-// the video can't be played (eg unsupported format): bring the screenshot back.
+// the video can't be played (eg unsupported format): the screenshot stays.
+// (Until the video runs the still covers the area, so nothing changes there.)
 procedure TtabImageViewer.VideoFailed(Sender : TObject);
-var
-  WasDark : Boolean;
 begin
-  WasDark := _Phase in [vphFadeOut, vphStarting];
   _VideoFile := '';
   StopVideo;
-  //the screen was (getting) black: let the screenshot come up again.
-  if WasDark and PanImageArea.Showing then
-    _Fade.Fade(VideoScreenRect, 255, 0, 400, FadeInDone);
 end;
 
 {-----------------------------------------------------------------------------}
@@ -485,7 +496,6 @@ end;
 procedure TtabImageViewer.StopVideo();
 begin
   _VideoTimer.Enabled := False;
-  _Fade.Hide;
   _Video.StopVideo;
   if _Phase <> vphNone then
   begin
@@ -498,6 +508,8 @@ begin
     TimerImgs.Enabled := _SlideShowWasOn;
     _Phase := vphNone;
   end;
+  //last: the still (if any) covers the area until the screenshot is back
+  _Fade.Hide;
 end;
 
 {-----------------------------------------------------------------------------}

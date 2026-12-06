@@ -88,6 +88,7 @@ type
     _CallbackObj : TObject;  //the object behind _Callback (a TJVideoCallback)
     _ItemReady : Boolean;    //the file is opened and can be played
     _Started : Boolean;      //OnStarted has been called for this video
+    _Held : Boolean;         //paused by HoldVideo, don't go on by itself
     _Sound    : Boolean;
     _Generation : Integer;   //counts the videos started, to ignore messages of old ones
     _OnFailed : TNotifyEvent;
@@ -105,6 +106,9 @@ type
     //starts the video (asynchronously).  Returns False if it can't even be started.
     function PlayVideo(const FileName : String; Sound : Boolean) : Boolean;
     procedure StopVideo;
+    //pause the video until ResumeVideo (eg while the screenshot is faded out)
+    procedure HoldVideo;
+    procedure ResumeVideo;
     function IsActive : Boolean;
     procedure HandlePlayerEvent(Header : PMFPEventHeader);
     //called (via a posted message) when the file can't be played.
@@ -120,9 +124,18 @@ type
   // from black.  A separate top-level window is used because the video
   // renderer draws straight to the screen and can't be blended otherwise.
   TJFadeForm = class(TForm)
+  private
+    procedure WMEraseBkgnd(var Message : TWMEraseBkgnd); message WM_ERASEBKGND;
   protected
     procedure CreateParams(var Params : TCreateParams); override;
+    procedure Paint; override;
+  public
+    Image : TBitmap;  //a still of what's under the window (nil = just black)
+    Dark : Integer;   //0..255: how much the still is darkened
+    destructor Destroy; override;
   end;
+
+  TJFadeMode = (jfmHold, jfmAlpha, jfmDark);
 
   TJFadeOverlay = class(TObject)
   private
@@ -134,14 +147,22 @@ type
     _StartTick : Cardinal;
     _Duration : Cardinal;
     _OnDone : TNotifyEvent;
+    _Mode : TJFadeMode;
     procedure Tick(Sender : TObject);
     procedure SetAlpha(Value : Integer);
+    procedure NeedForm();
+    procedure ShowAt(const ScreenRect : TRect);
   public
     constructor Create(Guard : TWinControl);
     destructor Destroy; override;
     //covers ScreenRect and fades the black from FromAlpha to ToAlpha (0 = clear,
     //255 = black), then calls OnDone.  The window is left as it is at the end.
     procedure Fade(const ScreenRect : TRect; FromAlpha, ToAlpha, DurationMs : Integer; OnDone : TNotifyEvent);
+    //covers ScreenRect with a copy of Still (the screenshot as it is shown), so
+    //what's below can change unseen (eg a video being opened).
+    procedure ShowStill(const ScreenRect : TRect; Still : TBitmap);
+    //darkens the still from FromDark to ToDark (255 = black), then calls OnDone.
+    procedure Darken(FromDark, ToDark, DurationMs : Integer; OnDone : TNotifyEvent);
     procedure Hide;
   end;
 
@@ -284,6 +305,7 @@ begin
   _Sound := Sound;
   _ItemReady := False;
   _Started := False;
+  _Held := False;
   Inc(_Generation);
   Callback := TJVideoCallback.Create;
   Callback.Owner := Self;
@@ -375,7 +397,7 @@ begin
         //Stop also puts the position back to the start.
         if Failed(_Player.SetPosition(@MFP_POSITIONTYPE_100NS, @PosVal)) then
           _Player.Stop;
-        if Showing then
+        if Showing and not _Held then
           _Player.Play;
       end;
 
@@ -447,11 +469,29 @@ begin
   //pause while hidden (eg another media panel tab is selected), go on when shown again.
   if (_Player <> nil) and _ItemReady then
   begin
-    if Showing then
+    if Showing and not _Held then
       _Player.Play
-    else
+    else if not Showing then
       _Player.Pause;
   end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TJVideoPanel.HoldVideo;
+begin
+  _Held := True;
+  if (_Player <> nil) and _ItemReady then
+    _Player.Pause;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TJVideoPanel.ResumeVideo;
+begin
+  _Held := False;
+  if (_Player <> nil) and _ItemReady and Showing then
+    _Player.Play;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -480,6 +520,64 @@ begin
     Params.WndParent := Application.MainForm.Handle
   else
     Params.WndParent := Application.Handle;
+end;
+
+{-----------------------------------------------------------------------------}
+
+destructor TJFadeForm.Destroy;
+begin
+  FreeAndNil(Image);
+  inherited Destroy;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TJFadeForm.WMEraseBkgnd(var Message : TWMEraseBkgnd);
+begin
+  Message.Result := 1; //Paint covers everything, no flicker
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TJFadeForm.Paint;
+var
+  Buf, Black : TBitmap;
+  BF : TBlendFunction;
+begin
+  if (Image = nil) or (Dark >= 255) then
+  begin
+    Canvas.Brush.Color := clBlack;
+    Canvas.FillRect(ClientRect);
+    Exit;
+  end;
+
+  //the still, with black blended over it; put together off screen
+  Buf := TBitmap.Create;
+  try
+    Buf.SetSize(ClientWidth, ClientHeight);
+    Buf.Canvas.Brush.Color := clBlack;
+    Buf.Canvas.FillRect(Rect(0, 0, Buf.Width, Buf.Height));
+    Buf.Canvas.Draw(0, 0, Image);
+    if Dark > 0 then
+    begin
+      Black := TBitmap.Create;
+      try
+        Black.SetSize(1, 1);
+        Black.Canvas.Pixels[0, 0] := clBlack;
+        BF.BlendOp := AC_SRC_OVER;
+        BF.BlendFlags := 0;
+        BF.SourceConstantAlpha := Byte(Dark);
+        BF.AlphaFormat := 0;
+        Windows.AlphaBlend(Buf.Canvas.Handle, 0, 0, Buf.Width, Buf.Height,
+          Black.Canvas.Handle, 0, 0, 1, 1, BF);
+      finally
+        FreeAndNil(Black);
+      end;
+    end;
+    Canvas.Draw(0, 0, Buf);
+  finally
+    FreeAndNil(Buf);
+  end;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -514,7 +612,7 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-procedure TJFadeOverlay.Fade(const ScreenRect : TRect; FromAlpha, ToAlpha, DurationMs : Integer; OnDone : TNotifyEvent);
+procedure TJFadeOverlay.NeedForm();
 begin
   if _Form = nil then
   begin
@@ -522,8 +620,25 @@ begin
     _Form.BorderStyle := bsNone;
     _Form.Color := clBlack;
   end;
+end;
 
+{-----------------------------------------------------------------------------}
+
+procedure TJFadeOverlay.ShowAt(const ScreenRect : TRect);
+begin
   _Rect := ScreenRect;
+  SetWindowPos(_Form.Handle, HWND_TOP, _Rect.Left, _Rect.Top,
+    _Rect.Right - _Rect.Left, _Rect.Bottom - _Rect.Top,
+    SWP_NOACTIVATE or SWP_SHOWWINDOW);
+  _Form.Repaint;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TJFadeOverlay.Fade(const ScreenRect : TRect; FromAlpha, ToAlpha, DurationMs : Integer; OnDone : TNotifyEvent);
+begin
+  NeedForm();
+  _Mode := jfmAlpha;
   _From := FromAlpha;
   _To := ToAlpha;
   _Duration := DurationMs;
@@ -533,9 +648,43 @@ begin
   _StartTick := GetTickCount;
 
   SetAlpha(_From);
-  SetWindowPos(_Form.Handle, HWND_TOP, _Rect.Left, _Rect.Top,
-    _Rect.Right - _Rect.Left, _Rect.Bottom - _Rect.Top,
-    SWP_NOACTIVATE or SWP_SHOWWINDOW);
+  ShowAt(ScreenRect);
+  _Timer.Enabled := True;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TJFadeOverlay.ShowStill(const ScreenRect : TRect; Still : TBitmap);
+begin
+  NeedForm();
+  if _Form.Image = nil then
+    _Form.Image := TBitmap.Create;
+  _Form.Image.Assign(Still);
+  _Form.Dark := 0;
+
+  //no end: the timer only checks that the area is still on screen
+  _Mode := jfmHold;
+  _OnDone := nil;
+  SetAlpha(255);
+  ShowAt(ScreenRect);
+  _Timer.Enabled := True;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TJFadeOverlay.Darken(FromDark, ToDark, DurationMs : Integer; OnDone : TNotifyEvent);
+begin
+  NeedForm();
+  _Mode := jfmDark;
+  _From := FromDark;
+  _To := ToDark;
+  _Duration := DurationMs;
+  if _Duration = 0 then
+    _Duration := 1;
+  _OnDone := OnDone;
+  _StartTick := GetTickCount;
+  _Form.Dark := _From;
+  _Form.Repaint;
   _Timer.Enabled := True;
 end;
 
@@ -552,14 +701,23 @@ begin
     Elapsed := _Duration;
   if Elapsed > _Duration then
     Elapsed := _Duration;
-  SetAlpha(_From + (_To - _From) * Integer(Elapsed) div Integer(_Duration));
+
+  case _Mode of
+    jfmAlpha:
+      SetAlpha(_From + (_To - _From) * Integer(Elapsed) div Integer(_Duration));
+    jfmDark:
+      begin
+        _Form.Dark := _From + (_To - _From) * Integer(Elapsed) div Integer(_Duration);
+        _Form.Repaint;
+      end;
+  end;
 
   //the area went out of view (eg another tab or the window minimised): don't
   //leave a black box over something else.
   if (_Guard <> nil) and _Guard.HandleAllocated and not IsWindowVisible(_Guard.Handle) then
     ShowWindow(_Form.Handle, SW_HIDE);
 
-  if Elapsed >= _Duration then
+  if (_Mode <> jfmHold) and (Elapsed >= _Duration) then
   begin
     _Timer.Enabled := False;
     Done := _OnDone;
@@ -575,8 +733,14 @@ procedure TJFadeOverlay.Hide;
 begin
   _Timer.Enabled := False;
   _OnDone := nil;
-  if (_Form <> nil) and _Form.HandleAllocated then
-    ShowWindow(_Form.Handle, SW_HIDE);
+  if _Form <> nil then
+  begin
+    if _Form.HandleAllocated then
+      ShowWindow(_Form.Handle, SW_HIDE);
+    //next time plain black again, unless a new still is given
+    FreeAndNil(_Form.Image);
+    _Form.Dark := 0;
+  end;
 end;
 
 {-----------------------------------------------------------------------------}
