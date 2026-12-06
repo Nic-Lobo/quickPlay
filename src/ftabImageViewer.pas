@@ -392,6 +392,9 @@ begin
   lblImageCount.Caption := 'Video';
   imgViewer.Visible := False;
   _Video.Visible := True;
+  //paint it empty now, before the new video starts: the window still holds the
+  //last picture of the previous video
+  _Video.Repaint;
 
   if not _Video.PlayVideo(_VideoFile, _VideoSound) then
   begin

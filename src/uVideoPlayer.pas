@@ -450,9 +450,11 @@ procedure TJVideoPanel.Paint;
 begin
   if (_Still <> nil) and not ((_Player <> nil) and _Started) then
     Canvas.Draw(0, 0, _Still) //until the video has started
-  else if _Player <> nil then
+  else if (_Player <> nil) and _Started then
     _Player.UpdateVideo //the renderer repaints the current frame
   else
+    //no video (yet): plain background - this also wipes out the last picture
+    //of the previous video, which the window would otherwise still show
   begin
     Canvas.Brush.Color := Color;
     Canvas.FillRect(ClientRect);
