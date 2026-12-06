@@ -90,6 +90,7 @@ type
     _ItemReady : Boolean;    //the file is opened and can be played
     _Started : Boolean;      //OnStarted has been called for this video
     _Held : Boolean;         //paused by HoldVideo, don't go on by itself
+    _Still : TBitmap;        //shown until the video has started (nil = colour)
     _Sound    : Boolean;
     _Generation : Integer;   //counts the videos started, to ignore messages of old ones
     _OnFailed : TNotifyEvent;
@@ -112,6 +113,9 @@ type
     //pause the video until ResumeVideo (eg while the screenshot is faded out)
     procedure HoldVideo;
     procedure ResumeVideo;
+    //a picture (eg the screenshot) shown until the video has started;
+    //SetStill(nil) removes it.
+    procedure SetStill(Still : TBitmap);
     //how far the video has played in ms, -1 if unknown
     function PlayedMs : Integer;
     function IsActive : Boolean;
@@ -288,6 +292,7 @@ end;
 destructor TJVideoPanel.Destroy;
 begin
   StopVideo;
+  FreeAndNil(_Still);
   inherited Destroy;
 end;
 
@@ -443,7 +448,9 @@ end;
 
 procedure TJVideoPanel.Paint;
 begin
-  if _Player <> nil then
+  if (_Still <> nil) and not ((_Player <> nil) and _Started) then
+    Canvas.Draw(0, 0, _Still) //until the video has started
+  else if _Player <> nil then
     _Player.UpdateVideo //the renderer repaints the current frame
   else
   begin
@@ -510,6 +517,22 @@ begin
   FillChar(PosVal, SizeOf(PosVal), 0);
   if Succeeded(_Player.GetPosition(@MFP_POSITIONTYPE_100NS, @PosVal)) and (PosVal.vt = VT_I8) then
     Result := Integer(PosVal.hVal div 10000); //100 ns units -> ms
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TJVideoPanel.SetStill(Still : TBitmap);
+begin
+  if Still = nil then
+    FreeAndNil(_Still)
+  else
+  begin
+    if _Still = nil then
+      _Still := TBitmap.Create;
+    _Still.Assign(Still);
+  end;
+  if HandleAllocated then
+    Invalidate;
 end;
 
 {-----------------------------------------------------------------------------}

@@ -9,9 +9,7 @@ uses
 type
   //where the change from screenshot to video is
   TJVideoPhase = (vphNone,      //no video, or waiting for the delay
-                  vphStarting,  //the video is being opened behind the still
-                  vphWaitFrames,//it plays, wait until its pictures are on screen
-                  vphFadeIn,    //the screenshot fades into the video
+                  vphStarting,  //the video is being opened (screenshot still shown)
                   vphPlaying);
 
   TtabImageViewer = class(TJWinFontForm)
@@ -40,14 +38,10 @@ type
     _SlideShowWasOn : Boolean;
     _CountCaption : String;
     _Phase : TJVideoPhase;
-    _Fade : TJFadeOverlay;
-    _WaitStart : Cardinal;
     procedure ChangePicture(Index : Integer);
-    function VideoScreenRect() : TRect;
     procedure VideoTimerTimer(Sender : TObject);
     procedure VideoFailed(Sender : TObject);
     procedure VideoStarted(Sender : TObject);
-    procedure FadeInDone(Sender : TObject);
     procedure VideoHidden(Sender : TObject);
     procedure SplitInfoMoved(Sender : TObject);
   public
@@ -250,7 +244,6 @@ begin
   _Video.OnFailed := VideoFailed;
   _Video.OnStarted := VideoStarted;
   _Video.OnHidden := VideoHidden;
-  _Fade := TJFadeOverlay.Create(PanImageArea);
   _Phase := vphNone;
   _Video.OnClick := ImgNextClick; //a click on the video goes back to the screenshots
 
@@ -273,7 +266,6 @@ begin
     _VideoTimer.Enabled := False;
   if _Video <> nil then
     _Video.StopVideo;
-  FreeAndNil(_Fade);
   FreeAndNil(ImageList);
 end;
 
@@ -372,50 +364,13 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-// the part of the screen where the image (and the video) is shown.
-function TtabImageViewer.VideoScreenRect() : TRect;
-var
-  Area : TControl;
-  TopLeft : TPoint;
-begin
-  if _Video.Visible then
-    Area := _Video
-  else
-    Area := imgViewer;
-  TopLeft := PanImageArea.ClientToScreen(Point(Area.Left, Area.Top));
-  Result := Rect(TopLeft.X, TopLeft.Y, TopLeft.X + Area.Width, TopLeft.Y + Area.Height);
-end;
-
-{-----------------------------------------------------------------------------}
-
-// the delay is over (step 1): a still of the screenshot covers the area, and
-// the video is opened behind it, unseen.  While the video is being opened the
-// timer is used as a time limit.
+// the delay is over: the video takes the place of the screenshot.  Until its
+// first pictures are drawn the video area shows the screenshot itself, so there
+// is no black gap.  While the video is being opened the timer is the time limit.
 procedure TtabImageViewer.VideoTimerTimer(Sender : TObject);
 var
   Still : TBitmap;
-  Waited : Int64;
 begin
-  if _Phase = vphWaitFrames then
-  begin
-    //the video plays behind the still: once it has really run a little (so its
-    //pictures are drawn, not just a black window) the screenshot fades into
-    //the running video.
-    Waited := Int64(GetTickCount) - Int64(_WaitStart);
-    if (_Video.PlayedMs >= 150) or (Waited < 0) or (Waited >= 750) then
-    begin
-      _VideoTimer.Enabled := False;
-      if not PanImageArea.Showing then
-      begin
-        StopVideo;
-        Exit;
-      end;
-      _Phase := vphFadeIn;
-      _Fade.Fade(VideoScreenRect, 255, 0, 500, FadeInDone);
-    end;
-    Exit;
-  end;
-
   if _Phase = vphStarting then
   begin
     //the video didn't start in time.
@@ -435,12 +390,13 @@ begin
   _SlideShowWasOn := TimerImgs.Enabled;
   TimerImgs.Enabled := False;
 
-  //the screenshot as it is on screen now (with the background around it)
+  //the screenshot as it is on screen now (with the background around it),
+  //shown by the video area until the video draws over it
   Still := TBitmap.Create;
   try
     Still.SetSize(imgViewer.Width, imgViewer.Height);
     PanImageArea.PaintTo(Still.Canvas.Handle, -imgViewer.Left, -imgViewer.Top);
-    _Fade.ShowStill(VideoScreenRect, Still);
+    _Video.SetStill(Still);
   finally
     FreeAndNil(Still);
   end;
@@ -448,8 +404,9 @@ begin
   _Phase := vphStarting;
   _CountCaption := lblImageCount.Caption;
   lblImageCount.Caption := 'Video';
-  imgViewer.Visible := False;
   _Video.Visible := True;
+  _Video.Update; //paint the still before the screenshot goes away
+  imgViewer.Visible := False;
 
   if not _Video.PlayVideo(_VideoFile, _VideoSound) then
   begin
@@ -464,18 +421,12 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-// step 2: the video has started.  Its first pictures may not be drawn yet,
-// so let it play on (behind the still) until it has really run - see
-// VideoTimerTimer - then fade the screenshot (still) into the video.
 procedure TtabImageViewer.VideoStarted(Sender : TObject);
 begin
   if _Phase <> vphStarting then
     Exit;
-  _Phase := vphWaitFrames;
-  _WaitStart := GetTickCount;
   _VideoTimer.Enabled := False;
-  _VideoTimer.Interval := 50;
-  _VideoTimer.Enabled := True;
+  _Phase := vphPlaying;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -489,17 +440,7 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-procedure TtabImageViewer.FadeInDone(Sender : TObject);
-begin
-  _Fade.Hide;
-  if _Phase = vphFadeIn then
-    _Phase := vphPlaying;
-end;
-
-{-----------------------------------------------------------------------------}
-
 // the video can't be played (eg unsupported format): the screenshot stays.
-// (Until the video runs the still covers the area, so nothing changes there.)
 procedure TtabImageViewer.VideoFailed(Sender : TObject);
 begin
   _VideoFile := '';
@@ -511,20 +452,20 @@ end;
 procedure TtabImageViewer.StopVideo();
 begin
   _VideoTimer.Enabled := False;
-  _Video.StopVideo;
   if _Phase <> vphNone then
   begin
     if _Video.Visible then
     begin
-      _Video.Visible := False;
+      //screenshot first, then the video area goes away: no gap
       imgViewer.Visible := True;
+      _Video.Visible := False;
       lblImageCount.Caption := _CountCaption;
     end;
     TimerImgs.Enabled := _SlideShowWasOn;
     _Phase := vphNone;
   end;
-  //last: the still (if any) covers the area until the screenshot is back
-  _Fade.Hide;
+  _Video.StopVideo;
+  _Video.SetStill(nil);
 end;
 
 {-----------------------------------------------------------------------------}
