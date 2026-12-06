@@ -178,6 +178,7 @@
         <DCCReference Include="uXInputPad.pas"/>
         <DCCReference Include="uVideoPlayer.pas"/>
         <DCCReference Include="uFolderDialog.pas"/>
+        <DCCReference Include="uPngAlpha.pas"/>
         <DCCReference Include="uQPVTQueryEditor.pas"/>
         <DCCReference Include="uQPConst.pas"/>
         <DCCReference Include="fTools.pas">

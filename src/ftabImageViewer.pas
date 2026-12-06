@@ -61,7 +61,7 @@ type
 
 implementation
 
-uses fMain, ujImages, uQPCompObj, ujFile, uSettings;
+uses fMain, ujImages, uQPCompObj, ujFile, uSettings, uPngAlpha, pngimage;
 
 {$R *.dfm}
 
@@ -78,6 +78,7 @@ var
   //Standard Graphicformats
   AGraphicClass : TGraphicClass;
   AGraphic : TGraphic;
+  Png : TPngImage;
 begin
   if ImageList.Names[Index] <> '' then
   begin
@@ -85,7 +86,19 @@ begin
     ImgStream := TMemoryStream.Create;
     try
       uQPCompObj.Compression.UnCompressFileToStream(ImageList.Names[Index], ImageList.ValueFromIndex[Index], ImgStream);
-      if ImgStream.Size > 0 then
+      ImgStream.Position := 0;
+      if (ImgStream.Size > 0) and uPngAlpha.IsPngStream(ImgStream) then
+      begin
+        //PNG: Delphi's loader keeps the transparency (GraphicEx makes it black)
+        Png := TPngImage.Create;
+        try
+          Png.LoadFromStream(ImgStream);
+          ImgViewer.Picture.Graphic := Png;
+        finally
+          FreeAndNil(Png);
+        end;
+      end
+      else if ImgStream.Size > 0 then
       begin
         AExGraphicClass := GraphicEx.FileFormatList.GraphicFromContent(ImgStream);
         if AExGraphicClass <> Nil then

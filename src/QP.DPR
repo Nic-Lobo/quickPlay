@@ -46,6 +46,7 @@ uses
   uXInputPad in 'uXInputPad.pas',
   uVideoPlayer in 'uVideoPlayer.pas',
   uFolderDialog in 'uFolderDialog.pas',
+  uPngAlpha in 'uPngAlpha.pas',
   uQPVTQueryEditor in 'uQPVTQueryEditor.pas',
   uQPConst in 'uQPConst.pas',
   fTools in 'fTools.pas' {FrmToolCfg},

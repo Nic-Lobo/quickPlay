@@ -34,6 +34,9 @@ begin
   ImgQP.Center := True;
   ImgQP.Proportional := True;
   ImgQP.Stretch := True;
+  //background around the image and behind transparent parts of PNGs
+  //(Appearance Options -> Media Panel), like the screenshots
+  Color := MainFrm.Settings.MediaBackColor;
 
   if FileExists(Img) and ujImages.HasImageFileExt(Img) then
     ImgQP.Picture.LoadFromFile(Img);
