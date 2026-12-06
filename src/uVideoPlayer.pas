@@ -109,6 +109,8 @@ type
     //pause the video until ResumeVideo (eg while the screenshot is faded out)
     procedure HoldVideo;
     procedure ResumeVideo;
+    //how far the video has played in ms, -1 if unknown
+    function PlayedMs : Integer;
     function IsActive : Boolean;
     procedure HandlePlayerEvent(Header : PMFPEventHeader);
     //called (via a posted message) when the file can't be played.
@@ -478,6 +480,20 @@ end;
 
 {-----------------------------------------------------------------------------}
 
+function TJVideoPanel.PlayedMs : Integer;
+var
+  PosVal : TJPropVariant;
+begin
+  Result := -1;
+  if (_Player = nil) or not _ItemReady then
+    Exit;
+  FillChar(PosVal, SizeOf(PosVal), 0);
+  if Succeeded(_Player.GetPosition(@MFP_POSITIONTYPE_100NS, @PosVal)) and (PosVal.vt = VT_I8) then
+    Result := Integer(PosVal.hVal div 10000); //100 ns units -> ms
+end;
+
+{-----------------------------------------------------------------------------}
+
 procedure TJVideoPanel.HoldVideo;
 begin
   _Held := True;
@@ -665,8 +681,11 @@ begin
   //no end: the timer only checks that the area is still on screen
   _Mode := jfmHold;
   _OnDone := nil;
-  SetAlpha(255);
+  //show it invisible and paint the still first, then make it opaque - so
+  //there's no moment where the empty (black) window is seen
+  SetAlpha(0);
   ShowAt(ScreenRect);
+  SetAlpha(255);
   _Timer.Enabled := True;
 end;
 

@@ -10,7 +10,8 @@ type
   //where the change from screenshot to video is
   TJVideoPhase = (vphNone,      //no video, or waiting for the delay
                   vphFadeOut,   //screenshot is darkened
-                  vphStarting,  //black, the video is being opened
+                  vphStarting,  //the video is being opened behind the still
+                  vphWaitFrames,//it plays, wait until its pictures are on screen
                   vphFadeIn,    //video comes up from black
                   vphPlaying);
 
@@ -41,6 +42,7 @@ type
     _CountCaption : String;
     _Phase : TJVideoPhase;
     _Fade : TJFadeOverlay;
+    _WaitStart : Cardinal;
     procedure ChangePicture(Index : Integer);
     function VideoScreenRect() : TRect;
     procedure VideoTimerTimer(Sender : TObject);
@@ -392,7 +394,22 @@ end;
 procedure TtabImageViewer.VideoTimerTimer(Sender : TObject);
 var
   Still : TBitmap;
+  Waited : Int64;
 begin
+  if _Phase = vphWaitFrames then
+  begin
+    //the video plays behind the still: once it has really run a little (so its
+    //pictures are drawn, not just a black window) start the change over.
+    Waited := Int64(GetTickCount) - Int64(_WaitStart);
+    if (_Video.PlayedMs >= 300) or (Waited < 0) or (Waited >= 1500) then
+    begin
+      _VideoTimer.Enabled := False;
+      _Phase := vphFadeOut;
+      _Fade.Darken(0, 255, 600, FadeOutDone);
+    end;
+    Exit;
+  end;
+
   if _Phase = vphStarting then
   begin
     //the video didn't start in time.
@@ -441,16 +458,18 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-// step 2: the video is really there.  Hold it at its start and darken the
-// screenshot (still) to black.
+// step 2: the video has started.  Its first pictures may not be drawn yet,
+// so let it play on (behind the still) until it has really run - see
+// VideoTimerTimer - then darken the screenshot (still) to black.
 procedure TtabImageViewer.VideoStarted(Sender : TObject);
 begin
   if _Phase <> vphStarting then
     Exit;
+  _Phase := vphWaitFrames;
+  _WaitStart := GetTickCount;
   _VideoTimer.Enabled := False;
-  _Video.HoldVideo;
-  _Phase := vphFadeOut;
-  _Fade.Darken(0, 255, 600, FadeOutDone);
+  _VideoTimer.Interval := 50;
+  _VideoTimer.Enabled := True;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -468,7 +487,6 @@ begin
   end;
 
   _Phase := vphFadeIn;
-  _Video.ResumeVideo;
   _Fade.Fade(VideoScreenRect, 255, 0, 900, FadeInDone);
 end;
 
