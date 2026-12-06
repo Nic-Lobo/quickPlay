@@ -390,10 +390,12 @@ begin
   _Phase := vphStarting;
   _CountCaption := lblImageCount.Caption;
   lblImageCount.Caption := 'Video';
+  //a new window for every video: the old one would still hold the last
+  //picture of the previous video
+  _Video.ResetWindow;
   imgViewer.Visible := False;
   _Video.Visible := True;
-  //paint it black now, before the new video starts: the window still holds the
-  //last picture of the previous video
+  //paint it black now, before the video starts
   _Video.Repaint;
 
   if not _Video.PlayVideo(_VideoFile, _VideoSound) then

@@ -116,6 +116,9 @@ type
     //a picture (eg the screenshot) shown until the video has started;
     //SetStill(nil) removes it.
     procedure SetStill(Still : TBitmap);
+    //throws the window away (it's made new when the control is shown again),
+    //so nothing of the previous video can be left in it.  Only while hidden.
+    procedure ResetWindow;
     //how far the video has played in ms, -1 if unknown
     function PlayedMs : Integer;
     function IsActive : Boolean;
@@ -520,6 +523,16 @@ begin
   FillChar(PosVal, SizeOf(PosVal), 0);
   if Succeeded(_Player.GetPosition(@MFP_POSITIONTYPE_100NS, @PosVal)) and (PosVal.vt = VT_I8) then
     Result := Integer(PosVal.hVal div 10000); //100 ns units -> ms
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TJVideoPanel.ResetWindow;
+begin
+  if Visible or not HandleAllocated then
+    Exit;
+  StopVideo;
+  DestroyHandle;
 end;
 
 {-----------------------------------------------------------------------------}
