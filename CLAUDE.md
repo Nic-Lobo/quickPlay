@@ -8,12 +8,12 @@ Oberflächentexte in QuickPlay auf Englisch (wie der übrige Code).
 
 - **Hauptlinie ist der Branch `feature/info-text-in-image-tabs`**, nicht `master`
   (`master` ist noch der alte Stand des Original-QuickPlay).
-- Neue Arbeit: eigener Branch von `feature/info-text-in-image-tabs`, z. B.
-  `feature/<thema>`, dann Pull Request gegen `feature/info-text-in-image-tabs`.
-  Gemergt wird erst, wenn der Nutzer es getestet hat und es sagt.
+- Gearbeitet wird **direkt auf `feature/info-text-in-image-tabs`**.
+  **Neue Branches nur nach Rücksprache** mit dem Nutzer. Gibt es doch einmal einen
+  eigenen Branch, wird erst gemergt, wenn der Nutzer es getestet hat und es sagt.
 - **Claude kann nicht kompilieren.** Der Nutzer baut selbst in Delphi (`src\QP.dproj`)
   und meldet Compilerfehler. Deshalb: sorgfältig schreiben, Methoden-Deklarationen und
-  -Implementierungen abgleichen, `begin`/`end` prüfen, im PR „nicht kompiliert“ vermerken.
+  -Implementierungen abgleichen, `begin`/`end` prüfen, im Commit (bzw. PR) „nicht kompiliert“ vermerken.
 - Der Nutzer hat wenig Git-Erfahrung: er arbeitet sonst nur mit `git pull` und
   `git checkout -- src/QP.dproj` (verwirft Delphis Änderungen an der Datei), Branches
   wechselt er normalerweise nicht.

@@ -502,7 +502,16 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TJMediaSearch.DoTabChange(Sender : TObject);
+var
+  i : Integer;
 begin
+  //a video in a tab that isn't shown any more stops (coming back shows the
+  //screenshot and starts the video again after the delay)
+  for i := 0 to _Pgc.PageCount-1 do
+    if (i <> _Pgc.ActivePageIndex) and (_Pgc.Pages[i].ControlCount > 0) and
+       (_Pgc.Pages[i].Controls[0] is TtabImageViewer) then
+      TtabImageViewer(_Pgc.Pages[i].Controls[0]).StopVideo;
+
   PopulateTab(_pgc.ActivePageIndex, _Pgc.Pages[_pgc.ActivePageIndex].Tag);
 end;
 
