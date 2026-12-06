@@ -1014,23 +1014,17 @@ end;
 {   - 'Copy to...': copy the selected tab or all tabs to other systems        }
 {=============================================================================}
 
-// True if a configured path doesn't exist.  Archives and dat files are files,
-// everything else is a folder.
+// True if a configured path doesn't exist, neither as a folder nor as a file
+// (system images, archives and dat files are files, media paths folders).
 function PathMissing(const aPath : String) : Boolean;
 var
-  P, Ext : String;
+  P : String;
 begin
   P := Trim(aPath);
   if P = '' then
-  begin
-    Result := False;
-    Exit;
-  end;
-  Ext := LowerCase(ExtractFileExt(P));
-  if (Ext = '.zip') or (Ext = '.7z') or (Ext = '.rar') or (Ext = '.dat') then
-    Result := not FileExists(P)
+    Result := False
   else
-    Result := not DirectoryExists(P);
+    Result := not (DirectoryExists(P) or FileExists(P));
 end;
 
 // replaces '\FromSys\' with '\ToSys\' in a path (also at the end of the path).
