@@ -9,10 +9,9 @@ uses
 type
   //where the change from screenshot to video is
   TJVideoPhase = (vphNone,      //no video, or waiting for the delay
-                  vphFadeOut,   //screenshot is darkened
                   vphStarting,  //the video is being opened behind the still
                   vphWaitFrames,//it plays, wait until its pictures are on screen
-                  vphFadeIn,    //video comes up from black
+                  vphFadeIn,    //the screenshot fades into the video
                   vphPlaying);
 
   TtabImageViewer = class(TJWinFontForm)
@@ -48,7 +47,6 @@ type
     procedure VideoTimerTimer(Sender : TObject);
     procedure VideoFailed(Sender : TObject);
     procedure VideoStarted(Sender : TObject);
-    procedure FadeOutDone(Sender : TObject);
     procedure FadeInDone(Sender : TObject);
     procedure SplitInfoMoved(Sender : TObject);
   public
@@ -399,13 +397,19 @@ begin
   if _Phase = vphWaitFrames then
   begin
     //the video plays behind the still: once it has really run a little (so its
-    //pictures are drawn, not just a black window) start the change over.
+    //pictures are drawn, not just a black window) the screenshot fades into
+    //the running video.
     Waited := Int64(GetTickCount) - Int64(_WaitStart);
     if (_Video.PlayedMs >= 300) or (Waited < 0) or (Waited >= 1500) then
     begin
       _VideoTimer.Enabled := False;
-      _Phase := vphFadeOut;
-      _Fade.Darken(0, 255, 600, FadeOutDone);
+      if not PanImageArea.Showing then
+      begin
+        StopVideo;
+        Exit;
+      end;
+      _Phase := vphFadeIn;
+      _Fade.Fade(VideoScreenRect, 255, 0, 1000, FadeInDone);
     end;
     Exit;
   end;
@@ -460,7 +464,7 @@ end;
 
 // step 2: the video has started.  Its first pictures may not be drawn yet,
 // so let it play on (behind the still) until it has really run - see
-// VideoTimerTimer - then darken the screenshot (still) to black.
+// VideoTimerTimer - then fade the screenshot (still) into the video.
 procedure TtabImageViewer.VideoStarted(Sender : TObject);
 begin
   if _Phase <> vphStarting then
@@ -470,24 +474,6 @@ begin
   _VideoTimer.Enabled := False;
   _VideoTimer.Interval := 50;
   _VideoTimer.Enabled := True;
-end;
-
-{-----------------------------------------------------------------------------}
-
-// step 3: black - let the video go on and bring it up from black.
-procedure TtabImageViewer.FadeOutDone(Sender : TObject);
-begin
-  if _Phase <> vphFadeOut then
-    Exit;
-
-  if not PanImageArea.Showing then
-  begin
-    StopVideo;
-    Exit;
-  end;
-
-  _Phase := vphFadeIn;
-  _Fade.Fade(VideoScreenRect, 255, 0, 900, FadeInDone);
 end;
 
 {-----------------------------------------------------------------------------}
