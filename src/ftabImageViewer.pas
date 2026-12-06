@@ -48,6 +48,7 @@ type
     procedure VideoFailed(Sender : TObject);
     procedure VideoStarted(Sender : TObject);
     procedure FadeInDone(Sender : TObject);
+    procedure VideoHidden(Sender : TObject);
     procedure SplitInfoMoved(Sender : TObject);
   public
     { Public declarations }
@@ -248,6 +249,7 @@ begin
   _Video.Parent := PanImageArea;
   _Video.OnFailed := VideoFailed;
   _Video.OnStarted := VideoStarted;
+  _Video.OnHidden := VideoHidden;
   _Fade := TJFadeOverlay.Create(PanImageArea);
   _Phase := vphNone;
   _Video.OnClick := ImgNextClick; //a click on the video goes back to the screenshots
@@ -400,7 +402,7 @@ begin
     //pictures are drawn, not just a black window) the screenshot fades into
     //the running video.
     Waited := Int64(GetTickCount) - Int64(_WaitStart);
-    if (_Video.PlayedMs >= 300) or (Waited < 0) or (Waited >= 1500) then
+    if (_Video.PlayedMs >= 150) or (Waited < 0) or (Waited >= 750) then
     begin
       _VideoTimer.Enabled := False;
       if not PanImageArea.Showing then
@@ -409,7 +411,7 @@ begin
         Exit;
       end;
       _Phase := vphFadeIn;
-      _Fade.Fade(VideoScreenRect, 255, 0, 1000, FadeInDone);
+      _Fade.Fade(VideoScreenRect, 255, 0, 500, FadeInDone);
     end;
     Exit;
   end;
@@ -474,6 +476,15 @@ begin
   _VideoTimer.Enabled := False;
   _VideoTimer.Interval := 50;
   _VideoTimer.Enabled := True;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// another tab was selected: stop the video (selecting this tab again shows
+// the screenshot and starts the video after the delay again).
+procedure TtabImageViewer.VideoHidden(Sender : TObject);
+begin
+  StopVideo;
 end;
 
 {-----------------------------------------------------------------------------}

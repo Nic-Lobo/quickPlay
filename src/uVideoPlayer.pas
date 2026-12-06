@@ -20,6 +20,7 @@ uses Windows, Messages, SysUtils, Classes, Controls, Graphics, Forms, ExtCtrls;
 
 const
   WM_JVIDEO_FAILED = WM_USER + 701;
+  WM_JVIDEO_HIDDEN = WM_USER + 702;
 
 type
   // ---- MFPlay declarations (mfplay.h) ------------------------------------
@@ -93,9 +94,11 @@ type
     _Generation : Integer;   //counts the videos started, to ignore messages of old ones
     _OnFailed : TNotifyEvent;
     _OnStarted : TNotifyEvent;
+    _OnHidden : TNotifyEvent;
     procedure WMEraseBkgnd(var Message : TWMEraseBkgnd); message WM_ERASEBKGND;
     procedure WMSize(var Message : TWMSize); message WM_SIZE;
     procedure WMVideoFailed(var Message : TMessage); message WM_JVIDEO_FAILED;
+    procedure WMVideoHidden(var Message : TMessage); message WM_JVIDEO_HIDDEN;
     procedure CMShowingChanged(var Message : TMessage); message CM_SHOWINGCHANGED;
   protected
     procedure Paint; override;
@@ -117,6 +120,9 @@ type
     property OnFailed : TNotifyEvent read _OnFailed write _OnFailed;
     //called when the video has really started (the first frame is on screen).
     property OnStarted : TNotifyEvent read _OnStarted write _OnStarted;
+    //called (via a posted message) when the video got out of view, eg another
+    //tab was selected.
+    property OnHidden : TNotifyEvent read _OnHidden write _OnHidden;
     property Color; //background and border colour around the video
     property OnClick;
   end;
@@ -476,6 +482,20 @@ begin
     else if not Showing then
       _Player.Pause;
   end;
+  //out of view: tell the owner (posted, not while the showing state changes)
+  if (_Player <> nil) and not Showing and HandleAllocated then
+    PostMessage(Handle, WM_JVIDEO_HIDDEN, WPARAM(_Generation), 0);
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TJVideoPanel.WMVideoHidden(var Message : TMessage);
+begin
+  //still the same video and still out of view?
+  if (_Player = nil) or (Integer(Message.WParam) <> _Generation) or Showing then
+    Exit;
+  if Assigned(_OnHidden) then
+    _OnHidden(Self);
 end;
 
 {-----------------------------------------------------------------------------}
