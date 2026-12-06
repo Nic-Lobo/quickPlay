@@ -364,12 +364,9 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-// the delay is over: the video takes the place of the screenshot.  Until its
-// first pictures are drawn the video area shows the screenshot itself, so there
-// is no black gap.  While the video is being opened the timer is the time limit.
+// the delay is over: the video takes the place of the screenshot and plays.
+// While the video is being opened the timer is the time limit.
 procedure TtabImageViewer.VideoTimerTimer(Sender : TObject);
-var
-  Still : TBitmap;
 begin
   if _Phase = vphStarting then
   begin
@@ -390,23 +387,11 @@ begin
   _SlideShowWasOn := TimerImgs.Enabled;
   TimerImgs.Enabled := False;
 
-  //the screenshot as it is on screen now (with the background around it),
-  //shown by the video area until the video draws over it
-  Still := TBitmap.Create;
-  try
-    Still.SetSize(imgViewer.Width, imgViewer.Height);
-    PanImageArea.PaintTo(Still.Canvas.Handle, -imgViewer.Left, -imgViewer.Top);
-    _Video.SetStill(Still);
-  finally
-    FreeAndNil(Still);
-  end;
-
   _Phase := vphStarting;
   _CountCaption := lblImageCount.Caption;
   lblImageCount.Caption := 'Video';
-  _Video.Visible := True;
-  _Video.Update; //paint the still before the screenshot goes away
   imgViewer.Visible := False;
+  _Video.Visible := True;
 
   if not _Video.PlayVideo(_VideoFile, _VideoSound) then
   begin
@@ -456,16 +441,14 @@ begin
   begin
     if _Video.Visible then
     begin
-      //screenshot first, then the video area goes away: no gap
-      imgViewer.Visible := True;
       _Video.Visible := False;
+      imgViewer.Visible := True;
       lblImageCount.Caption := _CountCaption;
     end;
     TimerImgs.Enabled := _SlideShowWasOn;
     _Phase := vphNone;
   end;
   _Video.StopVideo;
-  _Video.SetStill(nil);
 end;
 
 {-----------------------------------------------------------------------------}
