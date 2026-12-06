@@ -453,10 +453,11 @@ begin
   else if (_Player <> nil) and _Started then
     _Player.UpdateVideo //the renderer repaints the current frame
   else
-    //no video (yet): plain background - this also wipes out the last picture
-    //of the previous video, which the window would otherwise still show
+    //no video (yet): black, like the renderer before its first picture (so
+    //there's only one change, black -> video) - this also wipes out the last
+    //picture of the previous video, which the window would otherwise still show
   begin
-    Canvas.Brush.Color := Color;
+    Canvas.Brush.Color := clBlack;
     Canvas.FillRect(ClientRect);
   end;
 end;
