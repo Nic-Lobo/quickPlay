@@ -91,6 +91,7 @@ type
     _Started : Boolean;      //OnStarted has been called for this video
     _Held : Boolean;         //paused by HoldVideo, don't go on by itself
     _Still : TBitmap;        //shown until the video has started (nil = colour)
+    _PlayHidden : Boolean;   //play although the control isn't on screen
     _Sound    : Boolean;
     _Generation : Integer;   //counts the videos started, to ignore messages of old ones
     _OnFailed : TNotifyEvent;
@@ -119,6 +120,9 @@ type
     //throws the window away (it's made new when the control is shown again),
     //so nothing of the previous video can be left in it.  Only while hidden.
     procedure ResetWindow;
+    //may run while hidden (to start it unseen and show it once it has pictures)
+    function CanRun : Boolean;
+    property PlayWhileHidden : Boolean read _PlayHidden write _PlayHidden;
     //how far the video has played in ms, -1 if unknown
     function PlayedMs : Integer;
     function IsActive : Boolean;
@@ -399,7 +403,7 @@ begin
         _Player.SetAspectRatioMode(MFVideoARMode_PreservePicture);
         _Player.SetBorderColor(ColorToRGB(Color));
         _Player.SetMute(not _Sound);
-        if Showing then
+        if CanRun then
           _Player.Play;
       end;
 
@@ -413,7 +417,7 @@ begin
         //Stop also puts the position back to the start.
         if Failed(_Player.SetPosition(@MFP_POSITIONTYPE_100NS, @PosVal)) then
           _Player.Stop;
-        if Showing and not _Held then
+        if CanRun and not _Held then
           _Player.Play;
       end;
 
@@ -490,13 +494,13 @@ begin
   //pause while hidden (eg another media panel tab is selected), go on when shown again.
   if (_Player <> nil) and _ItemReady then
   begin
-    if Showing and not _Held then
+    if CanRun and not _Held then
       _Player.Play
-    else if not Showing then
+    else if not CanRun then
       _Player.Pause;
   end;
   //out of view: tell the owner (posted, not while the showing state changes)
-  if (_Player <> nil) and not Showing and HandleAllocated then
+  if (_Player <> nil) and not CanRun and HandleAllocated then
     PostMessage(Handle, WM_JVIDEO_HIDDEN, WPARAM(_Generation), 0);
 end;
 
@@ -505,7 +509,7 @@ end;
 procedure TJVideoPanel.WMVideoHidden(var Message : TMessage);
 begin
   //still the same video and still out of view?
-  if (_Player = nil) or (Integer(Message.WParam) <> _Generation) or Showing then
+  if (_Player = nil) or (Integer(Message.WParam) <> _Generation) or CanRun then
     Exit;
   if Assigned(_OnHidden) then
     _OnHidden(Self);
@@ -523,6 +527,13 @@ begin
   FillChar(PosVal, SizeOf(PosVal), 0);
   if Succeeded(_Player.GetPosition(@MFP_POSITIONTYPE_100NS, @PosVal)) and (PosVal.vt = VT_I8) then
     Result := Integer(PosVal.hVal div 10000); //100 ns units -> ms
+end;
+
+{-----------------------------------------------------------------------------}
+
+function TJVideoPanel.CanRun : Boolean;
+begin
+  Result := Showing or _PlayHidden;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -565,7 +576,7 @@ end;
 procedure TJVideoPanel.ResumeVideo;
 begin
   _Held := False;
-  if (_Player <> nil) and _ItemReady and Showing then
+  if (_Player <> nil) and _ItemReady and CanRun then
     _Player.Play;
 end;
 

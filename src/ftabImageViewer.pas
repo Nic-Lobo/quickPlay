@@ -10,6 +10,7 @@ type
   //where the change from screenshot to video is
   TJVideoPhase = (vphNone,      //no video, or waiting for the delay
                   vphStarting,  //the video is being opened (screenshot still shown)
+                  vphWaitFrames,//it plays unseen, wait until it has pictures
                   vphPlaying);
 
   TtabImageViewer = class(TJWinFontForm)
@@ -37,6 +38,7 @@ type
     _VideoSound : Boolean;
     _SlideShowWasOn : Boolean;
     _CountCaption : String;
+    _WaitStart : Cardinal;
     _Phase : TJVideoPhase;
     procedure ChangePicture(Index : Integer);
     procedure VideoTimerTimer(Sender : TObject);
@@ -364,10 +366,36 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-// the delay is over: the video takes the place of the screenshot and plays.
-// While the video is being opened the timer is the time limit.
+// the delay is over: the video is opened and starts playing unseen, while the
+// screenshot stays.  Only when the video has pictures is it shown in place of
+// the screenshot (see VideoStarted), so there's no black while it loads.
+// The timer is the time limit for opening, then it checks for pictures.
 procedure TtabImageViewer.VideoTimerTimer(Sender : TObject);
+var
+  Waited : Int64;
 begin
+  if _Phase = vphWaitFrames then
+  begin
+    if not PanImageArea.Showing then
+    begin
+      StopVideo;
+      Exit;
+    end;
+    //the video has really run a little (or it's taking long): show it
+    Waited := Int64(GetTickCount) - Int64(_WaitStart);
+    if (_Video.PlayedMs >= 100) or (Waited < 0) or (Waited >= 1000) then
+    begin
+      _VideoTimer.Enabled := False;
+      _Phase := vphPlaying;
+      _Video.PlayWhileHidden := False;
+      _CountCaption := lblImageCount.Caption;
+      lblImageCount.Caption := 'Video';
+      _Video.Visible := True;
+      imgViewer.Visible := False;
+    end;
+    Exit;
+  end;
+
   if _Phase = vphStarting then
   begin
     //the video didn't start in time.
@@ -388,16 +416,10 @@ begin
   TimerImgs.Enabled := False;
 
   _Phase := vphStarting;
-  _CountCaption := lblImageCount.Caption;
-  lblImageCount.Caption := 'Video';
   //a new window for every video: the old one would still hold the last
-  //picture of the previous video
+  //picture of the previous video.  It stays hidden until there are pictures.
   _Video.ResetWindow;
-  imgViewer.Visible := False;
-  _Video.Visible := True;
-  //paint it black now, before the video starts
-  _Video.Repaint;
-
+  _Video.PlayWhileHidden := True;
   if not _Video.PlayVideo(_VideoFile, _VideoSound) then
   begin
     VideoFailed(nil);
@@ -411,12 +433,16 @@ end;
 
 {-----------------------------------------------------------------------------}
 
+// the video plays (unseen): check every few ms whether it has pictures yet.
 procedure TtabImageViewer.VideoStarted(Sender : TObject);
 begin
   if _Phase <> vphStarting then
     Exit;
+  _Phase := vphWaitFrames;
+  _WaitStart := GetTickCount;
   _VideoTimer.Enabled := False;
-  _Phase := vphPlaying;
+  _VideoTimer.Interval := 30;
+  _VideoTimer.Enabled := True;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -442,6 +468,7 @@ end;
 procedure TtabImageViewer.StopVideo();
 begin
   _VideoTimer.Enabled := False;
+  _Video.PlayWhileHidden := False;
   if _Phase <> vphNone then
   begin
     if _Video.Visible then
