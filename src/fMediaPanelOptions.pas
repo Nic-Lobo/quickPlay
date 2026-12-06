@@ -7,9 +7,21 @@ uses
   Dialogs, StdCtrls, Mask, JvExMask, JvSpin, ExtCtrls, ComCtrls, JvExStdCtrls,
   JvButton, JvCtrls, VirtualTrees, VirtualTrees.Types, uVTHeaderFix, uMediaPanelClasses, JvComponent, JvBaseDlg,
   JvBrowseFolder, Spin, JvToolEdit, activeX, uMediaMiscTypes, JvComponentBase,
-  fJWinFontForm;
+  fJWinFontForm, CheckLst, uMediaTabClass;
 
 type
+  //one row of the 'Path Overview' page: a path of a tab (media or video) or a
+  //system image, and where it belongs.
+  TMPPathEntry = record
+    Sys : Integer;      //index of the system
+    Tab : Integer;      //index of the tab in the system (-1 = system image)
+    Kind : Integer;     //0 = media path, 1 = video path, 2 = system image
+    Line : Integer;     //line in the tab's path list
+    Path : String;
+    NewPath : String;   //result of 'Find/Replace' ('' = no change)
+    Missing : Boolean;
+  end;
+
   TFrmMediaPanelOptions = class(TJWinFontForm)
     BtnOK: TButton;
     BtnCancel: TButton;
@@ -134,6 +146,54 @@ type
     procedure SaveTabConfig();
     procedure UpdateTextFont(WithFont : TFont);
     procedure LoadInfoTabChoices(CurrentTab : String; Selected : String);
+
+    //editor additions: missing paths, path overview with find/replace, copy tabs.
+  private
+    _SysMissing : array of Boolean;
+    _Entries : array of TMPPathEntry;
+    _Seq : Integer;
+    _CopyList : TCheckListBox;
+    TabOverview : TTabSheet;
+    EdtOvFilter, EdtOvFind, EdtOvReplace : TEdit;
+    ChkOvMissing, ChkOvEnabled, ChkOvIgnoreCase : TCheckBox;
+    LblOvCount : TLabel;
+    LvPaths : TListView;
+    BtnCopyTabs : TButton;
+    procedure BuildEditorControls();
+    function MakeRow(aParent : TWinControl) : TPanel;
+    function MakeLabel(aParent : TWinControl; const aCaption : String) : TLabel;
+    function MakeEdit(aParent : TWinControl; aWidth : Integer) : TEdit;
+    function MakeCheck(aParent : TWinControl; const aCaption : String; aClick : TNotifyEvent) : TCheckBox;
+    function MakeButton(aParent : TWinControl; const aCaption : String; aClick : TNotifyEvent) : TButton;
+    function TextW(const S : String) : Integer;
+    procedure FlushCurrent();
+    procedure ReloadCurrentView();
+    procedure RefreshSystemStatus(OnlySystem : Integer = -1);
+    procedure UpdateSysImageColor();
+    procedure FillOverview(MatchesOnly : Boolean);
+    function ReplaceText(const S : String) : String;
+    procedure GotoEntry(Index : Integer);
+    procedure EditPathItem(LB : TListBox);
+    procedure CopyTab(SrcTab, DstTab : TJMediaTab; SwapNames : Boolean; const FromSys, ToSys : String);
+    procedure PgMediaOptionsChanging(Sender: TObject; var AllowChange: Boolean);
+    procedure PgMediaOptionsChange(Sender: TObject);
+    procedure PathListDrawItem(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
+    procedure PathListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure PathListDblClick(Sender: TObject);
+    procedure TxtSysImageChange(Sender: TObject);
+    procedure VTSystemsPaintText(Sender: TBaseVirtualTree; const TargetCanvas: TCanvas;
+      Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType);
+    procedure OvRefreshClick(Sender: TObject);
+    procedure OvPreviewClick(Sender: TObject);
+    procedure OvReplaceClick(Sender: TObject);
+    procedure OvRemoveMissingClick(Sender: TObject);
+    procedure OvExportClick(Sender: TObject);
+    procedure LvPathsDblClick(Sender: TObject);
+    procedure LvPathsCustomDrawItem(Sender: TCustomListView; Item: TListItem;
+      State: TCustomDrawState; var DefaultDraw: Boolean);
+    procedure BtnCopyTabsClick(Sender: TObject);
+    procedure CopyDlgAllClick(Sender: TObject);
+    procedure CopyDlgNoneClick(Sender: TObject);
   public
     destructor Destroy; override;
     { Public declarations }
@@ -143,7 +203,7 @@ type
 implementation
 
 uses JCLStrings, IniFiles, fMain, fMediaAddDefaultTab,
-     uMediaTabClass, uFolderDialog;
+     uFolderDialog, uMediaSystemClass;
 
 {$R *.dfm}
 
@@ -191,6 +251,7 @@ begin
   TxtSysImage.FileName := MS.Systems[_SelectedSystem].SystemImage;
   memoSysInfo.Clear;
   memoSysInfo.Lines.AddStrings(MS.Systems[_SelectedSystem].AdditionalInfo);
+  UpdateSysImageColor();
 end;
 
 {-----------------------------------------------------------------------------}
@@ -473,6 +534,7 @@ begin
     FreeAndNil(Ini);
   end;
 
+  BuildEditorControls();
 end;
 
 {-----------------------------------------------------------------------------}
@@ -494,6 +556,8 @@ begin
 
     VTSystems.Selected[VTSystems.GetFirst] := True;
     VTSystems.FocusedNode := VTSystems.GetFirst;
+
+    RefreshSystemStatus();
   end;
 end;
 
@@ -729,6 +793,7 @@ procedure TFrmMediaPanelOptions.TabTabConfigExit(Sender: TObject);
 begin
   Self.SaveTabConfig();
   SetEnabledTabs();
+  RefreshSystemStatus(_SelectedSystem);
 end;
 
 {-----------------------------------------------------------------------------}
@@ -759,6 +824,8 @@ begin
   Sender.Sort(Node, 0, sdAscending, true);
   //Sender.SortTree(0, sdAscending, True);
 
+  RefreshSystemStatus(_SelectedSystem);
+
 end;
 
 {-----------------------------------------------------------------------------}
@@ -766,6 +833,7 @@ end;
 procedure TFrmMediaPanelOptions.TabSystemConfigExit(Sender: TObject);
 begin
   Self.SaveSystemConfig();
+  RefreshSystemStatus(_SelectedSystem);
 end;
 
 {-----------------------------------------------------------------------------}
@@ -932,6 +1000,1010 @@ begin
 
   end;      
 
+end;
+
+{-----------------------------------------------------------------------------}
+
+{=============================================================================}
+{ Editor additions                                                            }
+{   - paths that don't exist are shown in red (path lists, system image,      }
+{     systems list)                                                           }
+{   - path lists: double-click/F2 edit, Ctrl+Up/Down move, Del remove         }
+{   - 'Path Overview' page: all paths of all systems, filter, find/replace,   }
+{     remove missing paths, export to CSV, double-click jumps to the entry    }
+{   - 'Copy to...': copy the selected tab or all tabs to other systems        }
+{=============================================================================}
+
+// True if a configured path doesn't exist, neither as a folder nor as a file
+// (system images, archives and dat files are files, media paths folders).
+function PathMissing(const aPath : String) : Boolean;
+var
+  P : String;
+begin
+  P := Trim(aPath);
+  if P = '' then
+    Result := False
+  else
+    Result := not (DirectoryExists(P) or FileExists(P));
+end;
+
+// replaces '\FromSys\' with '\ToSys\' in a path (also at the end of the path).
+function SwapSystemInPath(const aPath, FromSys, ToSys : String) : String;
+var
+  S : String;
+begin
+  if (FromSys = '') or (aPath = '') then
+  begin
+    Result := aPath;
+    Exit;
+  end;
+  S := aPath + '\';
+  S := StringReplace(S, '\' + FromSys + '\', '\' + ToSys + '\', [rfReplaceAll, rfIgnoreCase]);
+  Result := Copy(S, 1, Length(S) - 1);
+end;
+
+const
+  KindNames : array[0..2] of String = ('Media', 'Video', 'System image');
+
+{-----------------------------------------------------------------------------}
+
+// approximate width of a caption in the form font (no canvas needed while the
+// form is created).
+function TFrmMediaPanelOptions.TextW(const S : String) : Integer;
+begin
+  Result := Round(Length(S) * Abs(Font.Height) * 0.5) + 8;
+end;
+
+function TFrmMediaPanelOptions.MakeRow(aParent : TWinControl) : TPanel;
+begin
+  Inc(_Seq);
+  Result := TPanel.Create(Self);
+  Result.Parent := aParent;
+  Result.BevelOuter := bvNone;
+  Result.Top := 2000 + _Seq * 50;   //keeps the rows in creation order
+  Result.Height := 38;
+  Result.Align := alTop;
+end;
+
+function TFrmMediaPanelOptions.MakeLabel(aParent : TWinControl; const aCaption : String) : TLabel;
+begin
+  Inc(_Seq);
+  Result := TLabel.Create(Self);
+  Result.Parent := aParent;
+  Result.Caption := aCaption;
+  Result.Layout := tlCenter;
+  Result.Left := 2000 + _Seq * 50;  //keeps the controls in creation order
+  Result.AlignWithMargins := True;
+  Result.Margins.Left := 8;
+  Result.Align := alLeft;
+end;
+
+function TFrmMediaPanelOptions.MakeEdit(aParent : TWinControl; aWidth : Integer) : TEdit;
+begin
+  Inc(_Seq);
+  Result := TEdit.Create(Self);
+  Result.Parent := aParent;
+  Result.Left := 2000 + _Seq * 50;
+  Result.Width := aWidth;
+  Result.AlignWithMargins := True;
+  Result.Margins.Top := 6;
+  Result.Margins.Bottom := 6;
+  Result.Align := alLeft;
+end;
+
+function TFrmMediaPanelOptions.MakeCheck(aParent : TWinControl; const aCaption : String; aClick : TNotifyEvent) : TCheckBox;
+begin
+  Inc(_Seq);
+  Result := TCheckBox.Create(Self);
+  Result.Parent := aParent;
+  Result.Caption := aCaption;
+  Result.Left := 2000 + _Seq * 50;
+  Result.Width := TextW(aCaption) + 24;
+  Result.AlignWithMargins := True;
+  Result.Margins.Left := 12;
+  Result.Align := alLeft;
+  Result.OnClick := aClick;
+end;
+
+function TFrmMediaPanelOptions.MakeButton(aParent : TWinControl; const aCaption : String; aClick : TNotifyEvent) : TButton;
+begin
+  Inc(_Seq);
+  Result := TButton.Create(Self);
+  Result.Parent := aParent;
+  Result.Caption := aCaption;
+  Result.Left := 2000 + _Seq * 50;
+  Result.Width := TextW(aCaption) + 22;
+  Result.AlignWithMargins := True;
+  Result.Margins.Left := 6;
+  Result.Align := alLeft;
+  Result.OnClick := aClick;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TFrmMediaPanelOptions.BuildEditorControls();
+var
+  Row : TPanel;
+  Lbl : TLabel;
+  CW, CH : Integer;
+
+  procedure AddColumn(const aCaption : String; aWidth : Integer);
+  begin
+    with LvPaths.Columns.Add do
+    begin
+      Caption := aCaption;
+      Width := aWidth;
+    end;
+  end;
+
+begin
+  _Seq := 0;
+
+  //path lists: red for missing paths, keyboard editing
+  LstPaths.Style := lbOwnerDrawFixed;
+  LstPaths.OnDrawItem := PathListDrawItem;
+  LstPaths.OnKeyDown := PathListKeyDown;
+  LstPaths.OnDblClick := PathListDblClick;
+  LstPaths.TabStop := True;
+  LstPaths.Hint := 'Red = folder or file does not exist'#13#10 +
+                   'Double-click or F2: edit,  Ctrl+Up/Down: move,  Del: remove';
+  LstPaths.ShowHint := True;
+
+  LstVideoPaths.Style := lbOwnerDrawFixed;
+  LstVideoPaths.OnDrawItem := PathListDrawItem;
+  LstVideoPaths.OnKeyDown := PathListKeyDown;
+  LstVideoPaths.OnDblClick := PathListDblClick;
+  LstVideoPaths.Hint := LstPaths.Hint;
+  LstVideoPaths.ShowHint := True;
+
+  TxtSysImage.OnChange := TxtSysImageChange;
+
+  VTSystems.OnPaintText := VTSystemsPaintText;
+  VTSystems.Hint := 'Red = the system image or a path of an enabled tab does not exist';
+  VTSystems.ShowHint := True;
+
+  //'Copy to...' next to the tab buttons
+  BtnCopyTabs := TButton.Create(Self);
+  BtnCopyTabs.Parent := TabPaths;
+  BtnCopyTabs.Caption := 'Copy to...';
+  BtnCopyTabs.SetBounds(btnDeleteDefaultTab.Left + btnDeleteDefaultTab.Width + 6,
+                        btnDeleteDefaultTab.Top,
+                        TextW(BtnCopyTabs.Caption) + 16,
+                        btnDeleteDefaultTab.Height);
+  BtnCopyTabs.Hint := 'Copy the selected tab (or all tabs) of this system to other systems';
+  BtnCopyTabs.ShowHint := True;
+  BtnCopyTabs.OnClick := BtnCopyTabsClick;
+
+  //'Path Overview' page
+  TabOverview := TTabSheet.Create(Self);
+  TabOverview.PageControl := pgMediaOptions;
+  TabOverview.Caption := 'Path Overview';
+
+  Row := MakeRow(TabOverview);
+  MakeLabel(Row, 'Filter:');
+  EdtOvFilter := MakeEdit(Row, 200);
+  EdtOvFilter.OnChange := OvRefreshClick;
+  ChkOvMissing := MakeCheck(Row, 'Only missing paths', OvRefreshClick);
+  ChkOvEnabled := MakeCheck(Row, 'Only enabled tabs', OvRefreshClick);
+  MakeButton(Row, 'Refresh', OvRefreshClick);
+
+  Row := MakeRow(TabOverview);
+  MakeLabel(Row, 'Find:');
+  EdtOvFind := MakeEdit(Row, 200);
+  MakeLabel(Row, 'Replace with:');
+  EdtOvReplace := MakeEdit(Row, 200);
+  ChkOvIgnoreCase := MakeCheck(Row, 'Ignore case', nil);
+  ChkOvIgnoreCase.Checked := True;
+
+  Row := MakeRow(TabOverview);
+  MakeButton(Row, 'Preview', OvPreviewClick);
+  MakeButton(Row, 'Replace', OvReplaceClick);
+  MakeButton(Row, 'Remove missing paths in list', OvRemoveMissingClick);
+  MakeButton(Row, 'Export CSV...', OvExportClick);
+
+  Row := MakeRow(TabOverview);
+  Row.Height := 26;
+  LblOvCount := MakeLabel(Row, '');
+  LblOvCount.Font.Style := [fsBold];
+  Lbl := MakeLabel(Row, '   Red = does not exist.  Double-click opens the entry in Path Configuration.');
+  Lbl.Font.Color := clGrayText;
+
+  LvPaths := TListView.Create(Self);
+  LvPaths.Parent := TabOverview;
+  LvPaths.Align := alClient;
+  LvPaths.AlignWithMargins := True;
+  LvPaths.ViewStyle := vsReport;
+  LvPaths.ReadOnly := True;
+  LvPaths.RowSelect := True;
+  LvPaths.HideSelection := False;
+  LvPaths.GridLines := True;
+  LvPaths.OnDblClick := LvPathsDblClick;
+  LvPaths.OnCustomDrawItem := LvPathsCustomDrawItem;
+  AddColumn('System', 190);
+  AddColumn('Tab', 120);
+  AddColumn('Type', 90);
+  AddColumn('Path', 330);
+  AddColumn('New path', 250);
+  AddColumn('Status', 70);
+
+  pgMediaOptions.OnChanging := PgMediaOptionsChanging;
+  pgMediaOptions.OnChange := PgMediaOptionsChange;
+
+  //the window can be made bigger (the overview list and the two trees grow)
+  CW := ClientWidth;
+  CH := ClientHeight;
+  BorderStyle := bsSizeable;
+  BorderIcons := [biSystemMenu, biMaximize];
+  ClientWidth := CW;     //the sizeable border is thicker: keep the inner size
+  ClientHeight := CH;
+  Constraints.MinWidth := Width;
+  Constraints.MinHeight := Height;
+  pgMediaOptions.Align := alNone;
+  pgMediaOptions.Anchors := [akLeft, akTop, akRight, akBottom];
+  BtnOK.Anchors := [akRight, akBottom];
+  BtnCancel.Anchors := [akRight, akBottom];
+  VTSystems.Anchors := [akLeft, akTop, akBottom];
+  VTTabs.Anchors := [akLeft, akTop, akBottom];
+end;
+
+{-----------------------------------------------------------------------------}
+
+// writes the values of the Path Configuration controls into the config objects.
+procedure TFrmMediaPanelOptions.FlushCurrent();
+begin
+  if (MS = nil) or (MS.SystemCount = 0) or
+     (_SelectedSystem < 0) or (_SelectedSystem >= MS.SystemCount) then
+    Exit;
+
+  if pgConfig.ActivePage = TabTabConfig then
+  begin
+    if (_SelectedTab >= 0) and (_SelectedTab < MS.Systems[_SelectedSystem].TabCount) then
+      SaveTabConfig();
+  end
+  else if pgConfig.ActivePage = TabSystemConfig then
+    SaveSystemConfig();
+end;
+
+// loads the Path Configuration controls again from the config objects
+// (after they were changed on the overview page).
+procedure TFrmMediaPanelOptions.ReloadCurrentView();
+begin
+  if (MS = nil) or (MS.SystemCount = 0) or
+     (_SelectedSystem < 0) or (_SelectedSystem >= MS.SystemCount) then
+    Exit;
+
+  if (pgConfig.ActivePage = TabTabConfig) and (VTTabs.FocusedNode <> nil) then
+    LoadTabConfig(VTTabs.GetNodeData(VTTabs.FocusedNode))
+  else
+    LoadSystemConfig();
+  SetEnabledTabs();
+end;
+
+{-----------------------------------------------------------------------------}
+
+// marks the systems with a missing system image or a missing path in an
+// enabled tab (OnlySystem >= 0: check just that system).
+procedure TFrmMediaPanelOptions.RefreshSystemStatus(OnlySystem : Integer = -1);
+var
+  s, t, l : Integer;
+  Sys : TJMediaSystem;
+  aTab : TJMediaTab;
+  Missing : Boolean;
+begin
+  if MS = nil then
+    Exit;
+
+  if Length(_SysMissing) <> MS.SystemCount then
+  begin
+    SetLength(_SysMissing, MS.SystemCount);
+    OnlySystem := -1;
+  end;
+
+  for s := 0 to MS.SystemCount-1 do
+  begin
+    if (OnlySystem >= 0) and (s <> OnlySystem) then
+      Continue;
+    Sys := MS.Systems[s];
+    Missing := (Trim(Sys.SystemImage) <> '') and not FileExists(Sys.SystemImage);
+
+    t := 0;
+    while (not Missing) and (t < Sys.TabCount) do
+    begin
+      aTab := Sys.Tabs[t];
+      if aTab.Enabled then
+      begin
+        for l := 0 to aTab.Paths.Count-1 do
+          if PathMissing(aTab.Paths[l]) then
+          begin
+            Missing := True;
+            Break;
+          end;
+        if not Missing then
+          for l := 0 to aTab.VideoPaths.Count-1 do
+            if PathMissing(aTab.VideoPaths[l]) then
+            begin
+              Missing := True;
+              Break;
+            end;
+      end;
+      Inc(t);
+    end;
+
+    _SysMissing[s] := Missing;
+  end;
+
+  VTSystems.Invalidate;
+end;
+
+procedure TFrmMediaPanelOptions.UpdateSysImageColor();
+begin
+  if (Trim(TxtSysImage.FileName) <> '') and not FileExists(TxtSysImage.FileName) then
+    TxtSysImage.Font.Color := clRed
+  else
+    TxtSysImage.Font.Color := clWindowText;
+end;
+
+procedure TFrmMediaPanelOptions.TxtSysImageChange(Sender: TObject);
+begin
+  UpdateSysImageColor();
+end;
+
+procedure TFrmMediaPanelOptions.VTSystemsPaintText(Sender: TBaseVirtualTree;
+  const TargetCanvas: TCanvas; Node: PVirtualNode; Column: TColumnIndex;
+  TextType: TVSTTextType);
+begin
+  if (Node <> nil) and (Integer(Node.Index) < Length(_SysMissing)) and
+     _SysMissing[Node.Index] then
+    TargetCanvas.Font.Color := clRed;
+end;
+
+{-----------------------------------------------------------------------------}
+{ path lists }
+
+procedure TFrmMediaPanelOptions.PathListDrawItem(Control: TWinControl;
+  Index: Integer; Rect: TRect; State: TOwnerDrawState);
+var
+  LB : TListBox;
+  S : String;
+begin
+  LB := Control as TListBox;
+  S := LB.Items[Index];
+  //the colours for a selected line are already set
+  if not (odSelected in State) and PathMissing(S) then
+    LB.Canvas.Font.Color := clRed;
+  LB.Canvas.FillRect(Rect);
+  LB.Canvas.TextOut(Rect.Left + 2, Rect.Top + 1, S);
+end;
+
+procedure TFrmMediaPanelOptions.EditPathItem(LB : TListBox);
+var
+  S : String;
+begin
+  if LB.ItemIndex < 0 then
+    Exit;
+  S := LB.Items[LB.ItemIndex];
+  if InputQuery('Edit path', 'Folder or file:', S) and (Trim(S) <> '') then
+    LB.Items[LB.ItemIndex] := Trim(S);
+end;
+
+procedure TFrmMediaPanelOptions.PathListDblClick(Sender: TObject);
+begin
+  EditPathItem(Sender as TListBox);
+end;
+
+procedure TFrmMediaPanelOptions.PathListKeyDown(Sender: TObject; var Key: Word;
+  Shift: TShiftState);
+var
+  LB : TListBox;
+  i : Integer;
+begin
+  LB := Sender as TListBox;
+  i := LB.ItemIndex;
+  if i < 0 then
+    Exit;
+
+  if (ssCtrl in Shift) and (Key = VK_UP) then
+  begin
+    if i > 0 then
+    begin
+      LB.Items.Exchange(i, i-1);
+      LB.ItemIndex := i-1;
+    end;
+    Key := 0;
+  end
+  else if (ssCtrl in Shift) and (Key = VK_DOWN) then
+  begin
+    if i < LB.Items.Count-1 then
+    begin
+      LB.Items.Exchange(i, i+1);
+      LB.ItemIndex := i+1;
+    end;
+    Key := 0;
+  end
+  else if Key = VK_DELETE then
+  begin
+    LB.Items.Delete(i);
+    if i < LB.Items.Count then
+      LB.ItemIndex := i
+    else
+      LB.ItemIndex := LB.Items.Count-1;
+    Key := 0;
+  end
+  else if Key = VK_F2 then
+  begin
+    EditPathItem(LB);
+    Key := 0;
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+{ page change }
+
+procedure TFrmMediaPanelOptions.PgMediaOptionsChanging(Sender: TObject;
+  var AllowChange: Boolean);
+begin
+  //only when leaving Path Configuration: its controls hold the current values.
+  if pgMediaOptions.ActivePage = TabPaths then
+    FlushCurrent();
+  AllowChange := True;
+end;
+
+procedure TFrmMediaPanelOptions.PgMediaOptionsChange(Sender: TObject);
+begin
+  if pgMediaOptions.ActivePage = TabOverview then
+    FillOverview(False)
+  else if pgMediaOptions.ActivePage = TabPaths then
+  begin
+    ReloadCurrentView();
+    RefreshSystemStatus();
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+{ Path Overview }
+
+function TFrmMediaPanelOptions.ReplaceText(const S : String) : String;
+begin
+  if EdtOvFind.Text = '' then
+    Result := S
+  else if ChkOvIgnoreCase.Checked then
+    Result := StringReplace(S, EdtOvFind.Text, EdtOvReplace.Text, [rfReplaceAll, rfIgnoreCase])
+  else
+    Result := StringReplace(S, EdtOvFind.Text, EdtOvReplace.Text, [rfReplaceAll]);
+end;
+
+procedure TFrmMediaPanelOptions.FillOverview(MatchesOnly : Boolean);
+var
+  s, t, l, MissingCount : Integer;
+  Sys : TJMediaSystem;
+  aTab : TJMediaTab;
+  Flt : String;
+
+  procedure AddEntry(aSys, aTabIdx, aKind, aLine : Integer; const aPath : String; TabOn : Boolean);
+  var
+    E : TMPPathEntry;
+    TabName : String;
+    Item : TListItem;
+  begin
+    if Trim(aPath) = '' then
+      Exit;
+    E.Missing := PathMissing(aPath);
+    if ChkOvMissing.Checked and not E.Missing then
+      Exit;
+    if ChkOvEnabled.Checked and not TabOn then
+      Exit;
+
+    if aTabIdx >= 0 then
+      TabName := MS.Systems[aSys].Tabs[aTabIdx].Caption
+    else
+      TabName := '';
+
+    if (Flt <> '') and
+       (Pos(Flt, UpperCase(MS.Systems[aSys].Caption + #9 + TabName + #9 + aPath)) = 0) then
+      Exit;
+
+    E.NewPath := '';
+    if EdtOvFind.Text <> '' then
+    begin
+      E.NewPath := ReplaceText(aPath);
+      if E.NewPath = aPath then
+      begin
+        E.NewPath := '';
+        if MatchesOnly then
+          Exit;
+      end;
+    end;
+
+    E.Sys := aSys;
+    E.Tab := aTabIdx;
+    E.Kind := aKind;
+    E.Line := aLine;
+    E.Path := aPath;
+    SetLength(_Entries, Length(_Entries) + 1);
+    _Entries[High(_Entries)] := E;
+    if E.Missing then
+      Inc(MissingCount);
+
+    Item := LvPaths.Items.Add;
+    Item.Caption := MS.Systems[aSys].Caption;
+    Item.SubItems.Add(TabName);
+    Item.SubItems.Add(KindNames[aKind]);
+    Item.SubItems.Add(aPath);
+    Item.SubItems.Add(E.NewPath);
+    if E.Missing then
+      Item.SubItems.Add('missing')
+    else
+      Item.SubItems.Add('OK');
+    Item.Data := Pointer(NativeInt(High(_Entries)));
+  end;
+
+begin
+  if (MS = nil) or (LvPaths = nil) then
+    Exit;
+
+  Flt := UpperCase(Trim(EdtOvFilter.Text));
+  MissingCount := 0;
+  SetLength(_Entries, 0);
+
+  Screen.Cursor := crHourGlass;
+  LvPaths.Items.BeginUpdate;
+  try
+    LvPaths.Items.Clear;
+    for s := 0 to MS.SystemCount-1 do
+    begin
+      Sys := MS.Systems[s];
+      AddEntry(s, -1, 2, 0, Sys.SystemImage, True);
+      for t := 0 to Sys.TabCount-1 do
+      begin
+        aTab := Sys.Tabs[t];
+        for l := 0 to aTab.Paths.Count-1 do
+          AddEntry(s, t, 0, l, aTab.Paths[l], aTab.Enabled);
+        for l := 0 to aTab.VideoPaths.Count-1 do
+          AddEntry(s, t, 1, l, aTab.VideoPaths[l], aTab.Enabled);
+      end;
+    end;
+  finally
+    LvPaths.Items.EndUpdate;
+    Screen.Cursor := crDefault;
+  end;
+
+  LblOvCount.Caption := Format('%d entries, %d missing', [Length(_Entries), MissingCount]);
+end;
+
+procedure TFrmMediaPanelOptions.OvRefreshClick(Sender: TObject);
+begin
+  FillOverview(False);
+end;
+
+procedure TFrmMediaPanelOptions.OvPreviewClick(Sender: TObject);
+begin
+  if EdtOvFind.Text = '' then
+  begin
+    ShowMessage('Enter the text to find first.');
+    Exit;
+  end;
+  FillOverview(True);
+end;
+
+procedure TFrmMediaPanelOptions.OvReplaceClick(Sender: TObject);
+var
+  i, Count : Integer;
+  E : TMPPathEntry;
+begin
+  if EdtOvFind.Text = '' then
+  begin
+    ShowMessage('Enter the text to find first.');
+    Exit;
+  end;
+
+  //the entries shown in the list (with the current filters) are changed.
+  FillOverview(True);
+  Count := 0;
+  for i := 0 to High(_Entries) do
+    if _Entries[i].NewPath <> '' then
+      Inc(Count);
+
+  if Count = 0 then
+  begin
+    ShowMessage('Nothing found.');
+    Exit;
+  end;
+
+  if MessageDlg(Format('Replace "%s" with "%s" in the %d paths shown?',
+       [EdtOvFind.Text, EdtOvReplace.Text, Count]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    Exit;
+
+  for i := 0 to High(_Entries) do
+  begin
+    E := _Entries[i];
+    if E.NewPath = '' then
+      Continue;
+    case E.Kind of
+      0: MS.Systems[E.Sys].Tabs[E.Tab].Paths[E.Line] := E.NewPath;
+      1: MS.Systems[E.Sys].Tabs[E.Tab].VideoPaths[E.Line] := E.NewPath;
+      2: MS.Systems[E.Sys].SystemImage := E.NewPath;
+    end;
+  end;
+
+  RefreshSystemStatus();
+  FillOverview(False);
+  ShowMessage(Format('%d paths changed.  Press OK in this window to save.', [Count]));
+end;
+
+procedure TFrmMediaPanelOptions.OvRemoveMissingClick(Sender: TObject);
+var
+  i, Count : Integer;
+  E : TMPPathEntry;
+begin
+  FillOverview(False);
+  Count := 0;
+  for i := 0 to High(_Entries) do
+    if _Entries[i].Missing and (_Entries[i].Kind in [0, 1]) then
+      Inc(Count);
+
+  if Count = 0 then
+  begin
+    ShowMessage('There are no missing media or video paths in the list.');
+    Exit;
+  end;
+
+  if MessageDlg(Format('Remove the %d missing media and video paths shown from their tabs?'#13#10 +
+       '(System images are not changed.)', [Count]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    Exit;
+
+  //backwards, so the line numbers of the remaining entries stay valid.
+  for i := High(_Entries) downto 0 do
+  begin
+    E := _Entries[i];
+    if not E.Missing then
+      Continue;
+    case E.Kind of
+      0: MS.Systems[E.Sys].Tabs[E.Tab].Paths.Delete(E.Line);
+      1: MS.Systems[E.Sys].Tabs[E.Tab].VideoPaths.Delete(E.Line);
+    end;
+  end;
+
+  RefreshSystemStatus();
+  FillOverview(False);
+  ShowMessage(Format('%d paths removed.  Press OK in this window to save.', [Count]));
+end;
+
+procedure TFrmMediaPanelOptions.OvExportClick(Sender: TObject);
+var
+  Dlg : TSaveDialog;
+  Lines : TStringList;
+  i, j : Integer;
+  S : String;
+begin
+  Dlg := TSaveDialog.Create(Self);
+  Lines := TStringList.Create;
+  try
+    Dlg.Filter := 'CSV files (*.csv)|*.csv';
+    Dlg.DefaultExt := 'csv';
+    Dlg.FileName := 'MediaPanelPaths.csv';
+    if not Dlg.Execute then
+      Exit;
+
+    Lines.Add('System;Tab;Type;Path;New path;Status');
+    for i := 0 to LvPaths.Items.Count-1 do
+    begin
+      S := LvPaths.Items[i].Caption;
+      for j := 0 to LvPaths.Items[i].SubItems.Count-1 do
+        S := S + ';' + LvPaths.Items[i].SubItems[j];
+      Lines.Add(S);
+    end;
+    Lines.SaveToFile(Dlg.FileName, TEncoding.UTF8);
+  finally
+    FreeAndNil(Lines);
+    FreeAndNil(Dlg);
+  end;
+end;
+
+procedure TFrmMediaPanelOptions.LvPathsCustomDrawItem(Sender: TCustomListView;
+  Item: TListItem; State: TCustomDrawState; var DefaultDraw: Boolean);
+var
+  i : Integer;
+begin
+  i := Integer(NativeInt(Item.Data));
+  if (i >= 0) and (i <= High(_Entries)) and _Entries[i].Missing then
+    Sender.Canvas.Font.Color := clRed;
+  DefaultDraw := True;
+end;
+
+procedure TFrmMediaPanelOptions.LvPathsDblClick(Sender: TObject);
+begin
+  if LvPaths.Selected <> nil then
+    GotoEntry(Integer(NativeInt(LvPaths.Selected.Data)));
+end;
+
+// shows the system and tab of an overview entry on the Path Configuration page.
+procedure TFrmMediaPanelOptions.GotoEntry(Index : Integer);
+var
+  E : TMPPathEntry;
+  Node : PVirtualNode;
+  Data : PTabRec;
+  TabName : String;
+begin
+  if (Index < 0) or (Index > High(_Entries)) then
+    Exit;
+  E := _Entries[Index];
+
+  pgMediaOptions.ActivePage := TabPaths;   //doesn't fire OnChange
+  ReloadCurrentView();
+
+  //the system
+  Node := VTSystems.GetFirst;
+  while (Node <> nil) and (Integer(Node.Index) <> E.Sys) do
+    Node := VTSystems.GetNext(Node);
+  if Node = nil then
+    Exit;
+  if VTSystems.FocusedNode <> Node then
+  begin
+    VTSystems.ClearSelection;
+    VTSystems.FocusedNode := Node;
+    VTSystems.Selected[Node] := True;
+  end;
+  VTSystems.ScrollIntoView(Node, True);
+
+  if E.Tab < 0 then
+  begin
+    //system image
+    pgConfig.ActivePageIndex := 0;
+    LoadSystemConfig();
+    Exit;
+  end;
+
+  //the tab
+  TabName := MS.Systems[E.Sys].Tabs[E.Tab].Caption;
+  Node := VTTabs.GetFirst;
+  while Node <> nil do
+  begin
+    Data := VTTabs.GetNodeData(Node);
+    if JCLStrings.StrCompare(Data^.Name, TabName) = 0 then
+      Break;
+    Node := VTTabs.GetNextSibling(Node);
+  end;
+  if Node <> nil then
+  begin
+    VTTabs.FocusedNode := nil;
+    VTTabs.FocusedNode := Node;
+    VTTabs.ClearSelection;
+    VTTabs.Selected[Node] := True;
+    if E.Kind = 1 then
+      pgTabOptions.ActivePage := TabVideoConfig;
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+{ Copy tabs to other systems }
+
+procedure TFrmMediaPanelOptions.CopyTab(SrcTab, DstTab : TJMediaTab;
+  SwapNames : Boolean; const FromSys, ToSys : String);
+var
+  i : Integer;
+begin
+  DstTab.Caption := SrcTab.Caption;
+  DstTab.Enabled := SrcTab.Enabled;
+  DstTab.TabType := SrcTab.TabType;
+  DstTab.SearchType := SrcTab.SearchType;
+  DstTab.MAMEuseParentForSearch := SrcTab.MAMEuseParentForSearch;
+  DstTab.SearchInROMPath := SrcTab.SearchInROMPath;
+  DstTab.InfoTab := SrcTab.InfoTab;
+  DstTab.ThumbOpt := SrcTab.ThumbOpt;
+  DstTab.ImageOpt := SrcTab.ImageOpt;
+  DstTab.TextOpt.Assign(SrcTab.TextOpt);
+
+  DstTab.Paths.Clear;
+  for i := 0 to SrcTab.Paths.Count-1 do
+    if SwapNames then
+      DstTab.Paths.Add(SwapSystemInPath(SrcTab.Paths[i], FromSys, ToSys))
+    else
+      DstTab.Paths.Add(SrcTab.Paths[i]);
+
+  DstTab.VideoPaths.Clear;
+  for i := 0 to SrcTab.VideoPaths.Count-1 do
+    if SwapNames then
+      DstTab.VideoPaths.Add(SwapSystemInPath(SrcTab.VideoPaths[i], FromSys, ToSys))
+    else
+      DstTab.VideoPaths.Add(SrcTab.VideoPaths[i]);
+end;
+
+procedure TFrmMediaPanelOptions.CopyDlgAllClick(Sender: TObject);
+var
+  i : Integer;
+begin
+  if _CopyList <> nil then
+    for i := 0 to _CopyList.Items.Count-1 do
+      _CopyList.Checked[i] := True;
+end;
+
+procedure TFrmMediaPanelOptions.CopyDlgNoneClick(Sender: TObject);
+var
+  i : Integer;
+begin
+  if _CopyList <> nil then
+    for i := 0 to _CopyList.Items.Count-1 do
+      _CopyList.Checked[i] := False;
+end;
+
+procedure TFrmMediaPanelOptions.BtnCopyTabsClick(Sender: TObject);
+var
+  Dlg : TForm;
+  PanTop, PanBtn : TPanel;
+  RadOne, RadAll : TRadioButton;
+  ChkSwap : TCheckBox;
+  Lbl : TLabel;
+  Btn : TButton;
+  Src, Dst : TJMediaSystem;
+  CurTabName : String;
+  Data : PTabRec;
+  SrcIdx : array of Integer;
+  i, k, Idx, CopiedTabs, CopiedSys : Integer;
+begin
+  if (MS = nil) or (MS.SystemCount < 2) then
+    Exit;
+
+  FlushCurrent();
+  Src := MS.Systems[_SelectedSystem];
+
+  //the tab shown on the right, if any
+  CurTabName := '';
+  if (pgConfig.ActivePage = TabTabConfig) and (VTTabs.FocusedNode <> nil) then
+  begin
+    Data := VTTabs.GetNodeData(VTTabs.FocusedNode);
+    if Src.IndexOf(Data^.Name) <> -1 then
+      CurTabName := Data^.Name;
+  end;
+
+  CopiedTabs := 0;
+  CopiedSys := 0;
+
+  Dlg := TForm.CreateNew(Self);
+  try
+    Dlg.Caption := 'Copy tabs to other systems';
+    Dlg.BorderStyle := bsDialog;
+    Dlg.Position := poOwnerFormCenter;
+    Dlg.Font.Assign(Font);
+    Dlg.ClientWidth := 620;
+    Dlg.ClientHeight := 620;
+
+    PanTop := TPanel.Create(Dlg);
+    PanTop.Parent := Dlg;
+    PanTop.BevelOuter := bvNone;
+    PanTop.Height := 140;
+    PanTop.Align := alTop;
+
+    RadOne := TRadioButton.Create(Dlg);
+    RadOne.Parent := PanTop;
+    RadOne.SetBounds(12, 10, 590, 24);
+    if CurTabName <> '' then
+      RadOne.Caption := 'Only the selected tab: ' + CurTabName
+    else
+      RadOne.Caption := 'Only the selected tab (select a tab first)';
+    RadOne.Enabled := CurTabName <> '';
+
+    RadAll := TRadioButton.Create(Dlg);
+    RadAll.Parent := PanTop;
+    RadAll.SetBounds(12, 40, 590, 24);
+    RadAll.Caption := 'All tabs of ' + Src.Caption + ' (with their order)';
+
+    RadOne.Checked := CurTabName <> '';
+    RadAll.Checked := CurTabName = '';
+
+    ChkSwap := TCheckBox.Create(Dlg);
+    ChkSwap.Parent := PanTop;
+    ChkSwap.SetBounds(12, 72, 590, 24);
+    ChkSwap.Caption := 'Replace \' + Src.Caption + '\ in the paths with the name of the target system';
+    ChkSwap.Checked := True;
+
+    Lbl := TLabel.Create(Dlg);
+    Lbl.Parent := PanTop;
+    Lbl.SetBounds(12, 108, 590, 22);
+    Lbl.Caption := 'Copy to these systems (tabs with the same name are overwritten):';
+
+    PanBtn := TPanel.Create(Dlg);
+    PanBtn.Parent := Dlg;
+    PanBtn.BevelOuter := bvNone;
+    PanBtn.Height := 52;
+    PanBtn.Align := alBottom;
+
+    Btn := TButton.Create(Dlg);
+    Btn.Parent := PanBtn;
+    Btn.SetBounds(12, 10, 110, 32);
+    Btn.Caption := 'Select all';
+    Btn.OnClick := CopyDlgAllClick;
+
+    Btn := TButton.Create(Dlg);
+    Btn.Parent := PanBtn;
+    Btn.SetBounds(128, 10, 110, 32);
+    Btn.Caption := 'Select none';
+    Btn.OnClick := CopyDlgNoneClick;
+
+    Btn := TButton.Create(Dlg);
+    Btn.Parent := PanBtn;
+    Btn.SetBounds(Dlg.ClientWidth - 232, 10, 106, 32);
+    Btn.Caption := 'Copy';
+    Btn.Default := True;
+    Btn.ModalResult := mrOk;
+
+    Btn := TButton.Create(Dlg);
+    Btn.Parent := PanBtn;
+    Btn.SetBounds(Dlg.ClientWidth - 118, 10, 106, 32);
+    Btn.Caption := 'Cancel';
+    Btn.Cancel := True;
+    Btn.ModalResult := mrCancel;
+
+    _CopyList := TCheckListBox.Create(Dlg);
+    _CopyList.Parent := Dlg;
+    _CopyList.AlignWithMargins := True;
+    _CopyList.Margins.Left := 12;
+    _CopyList.Margins.Right := 12;
+    _CopyList.Align := alClient;
+    for i := 0 to MS.SystemCount-1 do
+      if i <> _SelectedSystem then
+        _CopyList.Items.AddObject(MS.Systems[i].Caption, TObject(Pointer(NativeInt(i))));
+
+    if Dlg.ShowModal <> mrOk then
+      Exit;
+
+    //which tabs
+    SetLength(SrcIdx, 0);
+    if RadOne.Checked then
+    begin
+      Idx := Src.IndexOf(CurTabName);
+      if Idx <> -1 then
+      begin
+        SetLength(SrcIdx, 1);
+        SrcIdx[0] := Idx;
+      end;
+    end
+    else
+    begin
+      SetLength(SrcIdx, Src.TabCount);
+      for k := 0 to Src.TabCount-1 do
+        SrcIdx[k] := k;
+    end;
+
+    if Length(SrcIdx) = 0 then
+      Exit;
+
+    for i := 0 to _CopyList.Items.Count-1 do
+    begin
+      if not _CopyList.Checked[i] then
+        Continue;
+
+      Dst := MS.Systems[Integer(NativeInt(Pointer(_CopyList.Items.Objects[i])))];
+      for k := 0 to High(SrcIdx) do
+      begin
+        Idx := Dst.IndexOf(Src.Tabs[SrcIdx[k]].Caption);
+        if Idx = -1 then
+          Idx := Dst.AddNewTab;
+        CopyTab(Src.Tabs[SrcIdx[k]], Dst.Tabs[Idx], ChkSwap.Checked, Src.Caption, Dst.Caption);
+        Inc(CopiedTabs);
+      end;
+
+      //all tabs: same order as in the source system
+      if RadAll.Checked then
+        for k := 0 to Src.TabCount-1 do
+        begin
+          Idx := Dst.IndexOf(Src.Tabs[k].Caption);
+          if (Idx <> -1) and (Idx <> k) and (k < Dst.TabCount) then
+            Dst.MoveTab(Idx, k);
+        end;
+
+      Inc(CopiedSys);
+    end;
+  finally
+    _CopyList := nil;
+    FreeAndNil(Dlg);
+  end;
+
+  if CopiedSys > 0 then
+  begin
+    RefreshSystemStatus();
+    ShowMessage(Format('%d tab settings copied to %d systems.  Press OK in this window to save.',
+      [CopiedTabs, CopiedSys]));
+  end;
 end;
 
 {-----------------------------------------------------------------------------}

@@ -88,17 +88,27 @@ type
     procedure GenericChangeForRatings(Sender : TObject);
   private
     _LoadedFile : TFileName;
+    _DataChanged : Boolean;
+    BtnRename : TButton;
     procedure LoadSystemsFileExtList();
     Procedure ShowSettings();
+    procedure UpdateRenameButton();
+    procedure BtnRenameClick(Sender: TObject);
+    function RenameSystem(const OldName, NewName : String) : String;
+    function RenameRomField(const OldName, NewName : String; IsLanguage : Boolean) : Integer;
+    function RemovedSystemsInUse() : String;
     { Private declarations }
   public
     { Public declarations }
     Procedure SaveSettings();
+    //True if a rename changed emulators, media panel settings or ROM lists,
+    //so the main window has to reload them.
+    Property DataChanged : Boolean read _DataChanged;
   end;
 
 implementation
 
-uses fMain, fTxtEditor, uJUtilities, uRomList, inifiles, uRomUtils, uQPConst,
+uses fMain, fTxtEditor, uJUtilities, uRomList, inifiles, uRomUtils, uQPConst, uEmu, uEmuList,
   uSettings, uQPMiscTypes, ujPowerSchemes;
 
 {$R *.DFM}
@@ -229,6 +239,7 @@ begin
     
   memoFile.Lines.LoadFromFile(MainFrm.Settings.Paths.SystemsFile);
   _LoadedFile := MainFrm.Settings.Paths.SystemsFile;
+  UpdateRenameButton();
 end;
 
 {-----------------------------------------------------------------------------}
@@ -285,6 +296,7 @@ begin
 
   memoFile.Lines.LoadFromFile(MainFrm.Settings.Paths.LanguageFile);
   _LoadedFile := MainFrm.Settings.Paths.LanguageFile;
+  UpdateRenameButton();
 end;
 
 {-----------------------------------------------------------------------------}
@@ -298,6 +310,7 @@ begin
     
   memoFile.Lines.LoadFromFile(MainFrm.Settings.Paths.GameTypeFile);
   _LoadedFile := MainFrm.Settings.Paths.GameTypeFile;
+  UpdateRenameButton();
 end;
 
 {-----------------------------------------------------------------------------}
@@ -307,6 +320,21 @@ begin
   PgeOptions.ActivePageIndex := 0;
   Self.LoadSystemsFileExtList();
   showsettings();
+
+  //'Rename...' next to 'Save' in the core file editor
+  BtnRename := TButton.Create(Self);
+  BtnRename.Parent := BtnTextSave.Parent;
+  BtnRename.Caption := '&Rename...';
+  BtnRename.Width := BtnTextSave.Width + 20;
+  BtnRename.Height := BtnTextSave.Height;
+  BtnRename.Top := BtnTextSave.Top;
+  BtnRename.Left := BtnTextSave.Left - BtnRename.Width - 8;
+  BtnRename.Hint := 'Renames the entry in the line with the cursor everywhere it is used'#13#10 +
+                    '(systems: emulators, media panel, file extensions; game types and' +
+                    ' languages: all ROM lists)';
+  BtnRename.ShowHint := True;
+  BtnRename.OnClick := BtnRenameClick;
+  BtnRename.Enabled := False;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -329,14 +357,33 @@ begin
 
   memoFile.Lines.LoadFromFile(MainFrm.Settings.Paths.GoodMergeFile);
   _LoadedFile := MainFrm.Settings.Paths.GoodMergeFile;
+  UpdateRenameButton();
 end;
 
 {-----------------------------------------------------------------------------}
 
 procedure TPrefForm.BtnTextSaveClick(Sender: TObject);
+var
+  InUse : String;
 begin
-  if _LoadedFile <> '' then
-    memoFile.Lines.SaveToFile(_LoadedFile);
+  if _LoadedFile = '' then
+    Exit;
+
+  //systems that disappear from the list but are still used by emulators
+  //lose their media panel settings etc.: warn and point to 'Rename...'.
+  if SameText(_LoadedFile, MainFrm.Settings.Paths.SystemsFile) then
+  begin
+    InUse := RemovedSystemsInUse();
+    if InUse <> '' then
+      if MessageDlg('These systems are no longer in the list, but emulators still use them:' +
+           #13#10#13#10 + InUse + #13#10 +
+           'The emulators, media panel settings and file extensions keep the old name.' + #13#10 +
+           'To rename a system use ''Rename...'' instead.' + #13#10#13#10 + 'Save anyway?',
+           mtWarning, [mbYes, mbNo], 0) <> mrYes then
+        Exit;
+  end;
+
+  memoFile.Lines.SaveToFile(_LoadedFile);
 end;
 
 procedure TPrefForm.chkUpdatesOnStartClick(Sender: TObject);
@@ -425,6 +472,285 @@ begin
 
   end;
 
+end;
+
+{-----------------------------------------------------------------------------}
+{ Renaming entries of the core files                                          }
+{-----------------------------------------------------------------------------}
+
+// moves all keys of an ini section to a new section name.  False if the
+// file or the section doesn't exist.
+function RenameIniSection(const FileName, OldSec, NewSec : String) : Boolean;
+var
+  Ini : TMemIniFile;
+  Vals : TStringList;
+  i : Integer;
+begin
+  Result := False;
+  if not FileExists(FileName) then
+    Exit;
+
+  Ini := TMemIniFile.Create(FileName);
+  Vals := TStringList.Create;
+  try
+    if not Ini.SectionExists(OldSec) then
+      Exit;
+
+    Ini.ReadSectionValues(OldSec, Vals);
+    Ini.EraseSection(OldSec);
+    //an old left over section with the new name is replaced
+    if Ini.SectionExists(NewSec) then
+      Ini.EraseSection(NewSec);
+    for i := 0 to Vals.Count-1 do
+      Ini.WriteString(NewSec, Vals.Names[i], Vals.ValueFromIndex[i]);
+    Ini.UpdateFile;
+    Result := True;
+  finally
+    FreeAndNil(Vals);
+    FreeAndNil(Ini);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TPrefForm.UpdateRenameButton();
+begin
+  BtnRename.Enabled := SameText(_LoadedFile, MainFrm.Settings.Paths.SystemsFile) or
+                       SameText(_LoadedFile, MainFrm.Settings.Paths.GameTypeFile) or
+                       SameText(_LoadedFile, MainFrm.Settings.Paths.LanguageFile);
+end;
+
+{-----------------------------------------------------------------------------}
+
+// systems that are in systems.dat on disk, not in the editor any more, and
+// used by an emulator.  One per line, '' if there are none.
+function TPrefForm.RemovedSystemsInUse() : String;
+var
+  OnDisk, InMemo, Used : TStringList;
+  i : Integer;
+begin
+  Result := '';
+  OnDisk := TStringList.Create;
+  InMemo := TStringList.Create;
+  Used := TStringList.Create;
+  try
+    if FileExists(_LoadedFile) then
+      OnDisk.LoadFromFile(_LoadedFile);
+    for i := 0 to memoFile.Lines.Count-1 do
+      InMemo.Add(Trim(memoFile.Lines[i]));
+
+    Used.Sorted := True;
+    Used.Duplicates := dupIgnore;
+    for i := 0 to MainFrm.EmuList.Count-1 do
+      if Trim(MainFrm.EmuList[i].System) <> '' then
+        Used.Add(Trim(MainFrm.EmuList[i].System));
+
+    for i := 0 to OnDisk.Count-1 do
+      if (Trim(OnDisk[i]) <> '') and (InMemo.IndexOf(Trim(OnDisk[i])) = -1) and
+         (Used.IndexOf(Trim(OnDisk[i])) <> -1) then
+        Result := Result + '  ' + Trim(OnDisk[i]) + #13#10;
+  finally
+    FreeAndNil(Used);
+    FreeAndNil(InMemo);
+    FreeAndNil(OnDisk);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// renames a system in the emulators, the media panel settings, the system
+// file extensions and (if wanted) the EFind files.  systems.dat itself is
+// saved by the caller.  Returns a summary.
+function TPrefForm.RenameSystem(const OldName, NewName : String) : String;
+var
+  i, nEmu, nMedia, nExt, nEFind : Integer;
+  MediaCfg : String;
+  SR : TSearchRec;
+  Ini : TMemIniFile;
+  Sections : TStringList;
+  Changed : Boolean;
+  j : Integer;
+begin
+  nEmu := 0;
+  nMedia := 0;
+  nExt := 0;
+  nEFind := 0;
+
+  //emulators (in memory, then saved)
+  for i := 0 to MainFrm.EmuList.Count-1 do
+    if SameText(Trim(MainFrm.EmuList[i].System), OldName) then
+    begin
+      MainFrm.EmuList[i].System := NewName;
+      Inc(nEmu);
+    end;
+  if nEmu > 0 then
+    MainFrm.EmuList.SaveToFile();
+
+  //media panel: [System-CFG] and [System-TABS]
+  MediaCfg := MainFrm.Settings.Paths.CfgDir + 'MediaPanelCfg.ini';
+  if RenameIniSection(MediaCfg, OldName + '-CFG', NewName + '-CFG') then
+    Inc(nMedia);
+  if RenameIniSection(MediaCfg, OldName + '-TABS', NewName + '-TABS') then
+    Inc(nMedia);
+
+  //file extensions: [System]
+  if RenameIniSection(MainFrm.Settings.Paths.SysFileExtFile, OldName, NewName) then
+    Inc(nExt);
+
+  //EFind files (templates for finding emulators): System=
+  if MessageDlg('Also change the system in the EFind files (templates used by ''Find Emulators'')?',
+       mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+  begin
+    if SysUtils.FindFirst(MainFrm.Settings.Paths.EFindDir + '*.ini', faAnyFile, SR) = 0 then
+    try
+      repeat
+        if (SR.Attr and faDirectory) <> 0 then
+          Continue;
+        Ini := TMemIniFile.Create(MainFrm.Settings.Paths.EFindDir + SR.Name);
+        Sections := TStringList.Create;
+        try
+          Changed := False;
+          Ini.ReadSections(Sections);
+          for j := 0 to Sections.Count-1 do
+            if SameText(Trim(Ini.ReadString(Sections[j], 'System', '')), OldName) then
+            begin
+              Ini.WriteString(Sections[j], 'System', NewName);
+              Inc(nEFind);
+              Changed := True;
+            end;
+          if Changed then
+            Ini.UpdateFile;
+        finally
+          FreeAndNil(Sections);
+          FreeAndNil(Ini);
+        end;
+      until SysUtils.FindNext(SR) <> 0;
+    finally
+      SysUtils.FindClose(SR);
+    end;
+  end;
+
+  Result := Format('%d emulators, %d media panel sections, %d file extension sections and ' +
+                   '%d EFind entries changed.', [nEmu, nMedia, nExt, nEFind]);
+end;
+
+{-----------------------------------------------------------------------------}
+
+// changes the game type or the language of all ROMs in all ROM lists.
+// Returns the number of ROMs changed.
+function TPrefForm.RenameRomField(const OldName, NewName : String; IsLanguage : Boolean) : Integer;
+var
+  ROMFiles : TStringList;
+  TmpList : TQPROMList;
+  i, e : Integer;
+  Changed : Boolean;
+  OldCursor : TCursor;
+begin
+  Result := 0;
+  OldCursor := Screen.Cursor;
+  Screen.Cursor := crHourGlass;
+  ROMFiles := TStringList.Create;
+  TmpList := TQPROMList.Create(MainFrm.Settings.AllowWrite);
+  try
+    uRomUtils.GetAllROMFiles(ROMFiles);
+    for i := 0 to ROMFiles.Count-1 do
+    begin
+      TmpList.LoadFromFile(ROMFiles[i]);
+      Changed := False;
+      for e := 0 to TmpList.Count-1 do
+        if IsLanguage then
+        begin
+          if SameText(TmpList[e].Language, OldName) then
+          begin
+            TmpList[e].Language := NewName;
+            Changed := True;
+            Inc(Result);
+          end;
+        end
+        else if SameText(TmpList[e].GameType, OldName) then
+        begin
+          TmpList[e].GameType := NewName;
+          Changed := True;
+          Inc(Result);
+        end;
+      if Changed then
+        TmpList.SaveToFile();
+    end;
+  finally
+    FreeAndNil(TmpList);
+    FreeAndNil(ROMFiles);
+    Screen.Cursor := OldCursor;
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TPrefForm.BtnRenameClick(Sender: TObject);
+var
+  Line, i : Integer;
+  OldName, NewName, What, Summary : String;
+  IsSystems, IsLanguage : Boolean;
+begin
+  IsSystems := SameText(_LoadedFile, MainFrm.Settings.Paths.SystemsFile);
+  IsLanguage := SameText(_LoadedFile, MainFrm.Settings.Paths.LanguageFile);
+  if IsSystems then
+    What := 'system'
+  else if IsLanguage then
+    What := 'language'
+  else
+    What := 'game type';
+
+  Line := memoFile.CaretPos.Y;
+  if (Line < 0) or (Line >= memoFile.Lines.Count) or (Trim(memoFile.Lines[Line]) = '') then
+  begin
+    ShowMessage('Click into the line of the ' + What + ' you want to rename first.');
+    Exit;
+  end;
+
+  OldName := Trim(memoFile.Lines[Line]);
+  NewName := OldName;
+  if not InputQuery('Rename ' + What, 'New name for "' + OldName + '":', NewName) then
+    Exit;
+  NewName := Trim(NewName);
+  if (NewName = '') or (NewName = OldName) then
+    Exit;
+
+  if IsSystems and ((Pos('[', NewName) > 0) or (Pos(']', NewName) > 0) or (Pos('=', NewName) > 0)) then
+  begin
+    ShowMessage('A system name can''t contain [ ] or =.');
+    Exit;
+  end;
+
+  for i := 0 to memoFile.Lines.Count-1 do
+    if (i <> Line) and SameText(Trim(memoFile.Lines[i]), NewName) then
+    begin
+      ShowMessage('"' + NewName + '" is already in the list.');
+      Exit;
+    end;
+
+  if IsSystems then
+    Summary := 'The emulators, the media panel settings and the file extensions of this system are changed too.'
+  else
+    Summary := 'All games with this ' + What + ' in all ROM lists are changed too.';
+  if MessageDlg('Rename "' + OldName + '" to "' + NewName + '"?' + #13#10#13#10 + Summary + #13#10 +
+       'The list is saved.', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    Exit;
+
+  //the list itself
+  memoFile.Lines[Line] := NewName;
+  memoFile.Lines.SaveToFile(_LoadedFile);
+
+  //everything that uses the name
+  if IsSystems then
+  begin
+    Summary := RenameSystem(OldName, NewName);
+    LoadSystemsFileExtList();
+  end
+  else
+    Summary := Format('%d games changed.', [RenameRomField(OldName, NewName, IsLanguage)]);
+
+  _DataChanged := True;
+  ShowMessage('"' + OldName + '" renamed to "' + NewName + '".' + #13#10 + Summary);
 end;
 
 end.
