@@ -14,7 +14,9 @@ Oberflächentexte in QuickPlay auf Englisch (wie der übrige Code).
 - **Claude kann nicht kompilieren.** Der Nutzer baut selbst in Delphi (`src\QP.dproj`)
   und meldet Compilerfehler. Deshalb: sorgfältig schreiben, Methoden-Deklarationen und
   -Implementierungen abgleichen, `begin`/`end` prüfen, im PR „nicht kompiliert“ vermerken.
-- Der Nutzer hat wenig Git-Erfahrung (kennt `git checkout`, `git pull`).
+- Der Nutzer hat wenig Git-Erfahrung: er arbeitet sonst nur mit `git pull` und
+  `git checkout -- src/QP.dproj` (verwirft Delphis Änderungen an der Datei), Branches
+  wechselt er normalerweise nicht.
   Git-Schritte für ihn kurz und konkret erklären, mit den genauen Befehlen.
 - Lokale Arbeitskopie des Nutzers: `D:\WIP\Quickplay\Quickplay_master`.
   Dort gibt es oft uncommittete Änderungen (u. a. `QP.dproj`, `QP.RES`, die Delphi
