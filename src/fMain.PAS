@@ -4066,6 +4066,13 @@ begin
   try
 
     pref.ShowModal;
+    //a system, game type or language was renamed: emulators, media panel
+    //settings and ROM lists changed on disk, load them again.
+    if pref.DataChanged then
+    begin
+      _MediaSearch.LoadSystems();
+      RefreshAll();
+    end;
     //'Joystick support' may have changed
     _Pad.Enabled := Settings.Joy;
     //video delay or sound may have changed (on/off at start only counts
