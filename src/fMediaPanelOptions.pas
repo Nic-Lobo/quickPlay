@@ -1057,7 +1057,7 @@ const
 // form is created).
 function TFrmMediaPanelOptions.TextW(const S : String) : Integer;
 begin
-  Result := Round(Length(S) * Abs(Font.Height) * 0.6) + 8;
+  Result := Round(Length(S) * Abs(Font.Height) * 0.5) + 8;
 end;
 
 function TFrmMediaPanelOptions.MakeRow(aParent : TWinControl) : TPanel;
@@ -1131,6 +1131,7 @@ procedure TFrmMediaPanelOptions.BuildEditorControls();
 var
   Row : TPanel;
   Lbl : TLabel;
+  CW, CH : Integer;
 
   procedure AddColumn(const aCaption : String; aWidth : Integer);
   begin
@@ -1186,27 +1187,31 @@ begin
 
   Row := MakeRow(TabOverview);
   MakeLabel(Row, 'Filter:');
-  EdtOvFilter := MakeEdit(Row, 220);
+  EdtOvFilter := MakeEdit(Row, 200);
   EdtOvFilter.OnChange := OvRefreshClick;
   ChkOvMissing := MakeCheck(Row, 'Only missing paths', OvRefreshClick);
   ChkOvEnabled := MakeCheck(Row, 'Only enabled tabs', OvRefreshClick);
   MakeButton(Row, 'Refresh', OvRefreshClick);
-  LblOvCount := MakeLabel(Row, '');
 
   Row := MakeRow(TabOverview);
   MakeLabel(Row, 'Find:');
-  EdtOvFind := MakeEdit(Row, 220);
+  EdtOvFind := MakeEdit(Row, 200);
   MakeLabel(Row, 'Replace with:');
-  EdtOvReplace := MakeEdit(Row, 220);
+  EdtOvReplace := MakeEdit(Row, 200);
   ChkOvIgnoreCase := MakeCheck(Row, 'Ignore case', nil);
   ChkOvIgnoreCase.Checked := True;
-  MakeButton(Row, 'Preview', OvPreviewClick);
-  MakeButton(Row, 'Replace', OvReplaceClick);
 
   Row := MakeRow(TabOverview);
+  MakeButton(Row, 'Preview', OvPreviewClick);
+  MakeButton(Row, 'Replace', OvReplaceClick);
   MakeButton(Row, 'Remove missing paths in list', OvRemoveMissingClick);
   MakeButton(Row, 'Export CSV...', OvExportClick);
-  Lbl := MakeLabel(Row, 'Red = does not exist.  Double-click opens the entry in Path Configuration.');
+
+  Row := MakeRow(TabOverview);
+  Row.Height := 26;
+  LblOvCount := MakeLabel(Row, '');
+  LblOvCount.Font.Style := [fsBold];
+  Lbl := MakeLabel(Row, '   Red = does not exist.  Double-click opens the entry in Path Configuration.');
   Lbl.Font.Color := clGrayText;
 
   LvPaths := TListView.Create(Self);
@@ -1229,6 +1234,22 @@ begin
 
   pgMediaOptions.OnChanging := PgMediaOptionsChanging;
   pgMediaOptions.OnChange := PgMediaOptionsChange;
+
+  //the window can be made bigger (the overview list and the two trees grow)
+  CW := ClientWidth;
+  CH := ClientHeight;
+  BorderStyle := bsSizeable;
+  BorderIcons := [biSystemMenu, biMaximize];
+  ClientWidth := CW;     //the sizeable border is thicker: keep the inner size
+  ClientHeight := CH;
+  Constraints.MinWidth := Width;
+  Constraints.MinHeight := Height;
+  pgMediaOptions.Align := alNone;
+  pgMediaOptions.Anchors := [akLeft, akTop, akRight, akBottom];
+  BtnOK.Anchors := [akRight, akBottom];
+  BtnCancel.Anchors := [akRight, akBottom];
+  VTSystems.Anchors := [akLeft, akTop, akBottom];
+  VTTabs.Anchors := [akLeft, akTop, akBottom];
 end;
 
 {-----------------------------------------------------------------------------}
