@@ -160,7 +160,7 @@ type
     ChkOvMissing, ChkOvEnabled, ChkOvIgnoreCase : TCheckBox;
     LblOvCount : TLabel;
     LvPaths : TListView;
-    BtnCopyTabs : TButton;
+    BtnCopyTabs, BtnCopyFrom : TButton;
     procedure BuildEditorControls();
     function MakeRow(aParent : TWinControl) : TPanel;
     function MakeLabel(aParent : TWinControl; const aCaption : String) : TLabel;
@@ -194,6 +194,10 @@ type
     procedure LvPathsCustomDrawItem(Sender: TCustomListView; Item: TListItem;
       State: TCustomDrawState; var DefaultDraw: Boolean);
     procedure BtnCopyTabsClick(Sender: TObject);
+    procedure BtnCopyFromClick(Sender: TObject);
+    procedure ShowCopyDialog(CopyFrom : Boolean);
+    function CopyTabsBetween(Src, Dst : TJMediaSystem; const OnlyTab : String;
+      SwapNames, SettingsOnly : Boolean) : Integer;
     procedure CopyDlgAllClick(Sender: TObject);
     procedure CopyDlgNoneClick(Sender: TObject);
     procedure CopyDlgSettingsOnlyClick(Sender: TObject);
@@ -1163,7 +1167,8 @@ begin
   TxtSysImage.OnChange := TxtSysImageChange;
 
   VTSystems.OnPaintText := VTSystemsPaintText;
-  VTSystems.Hint := 'Red = the system image or a path of an enabled tab does not exist';
+  VTSystems.Hint := 'Red = the system image or a path of an enabled tab does not exist' + #13#10 +
+                    'Blue = an enabled image/thumbnail tab has no paths';
   VTSystems.ShowHint := True;
 
   //'Copy to...' next to the tab buttons
@@ -1177,6 +1182,18 @@ begin
   BtnCopyTabs.Hint := 'Copy the selected tab (or all tabs) of this system to other systems';
   BtnCopyTabs.ShowHint := True;
   BtnCopyTabs.OnClick := BtnCopyTabsClick;
+
+  //'Copy from...' next to 'Copy to...'
+  BtnCopyFrom := TButton.Create(Self);
+  BtnCopyFrom.Parent := TabPaths;
+  BtnCopyFrom.Caption := 'Copy from...';
+  BtnCopyFrom.SetBounds(BtnCopyTabs.Left + BtnCopyTabs.Width + 6,
+                        BtnCopyTabs.Top,
+                        TextW(BtnCopyFrom.Caption) + 16,
+                        BtnCopyTabs.Height);
+  BtnCopyFrom.Hint := 'Copy the selected tab (or all tabs) of another system to this system';
+  BtnCopyFrom.ShowHint := True;
+  BtnCopyFrom.OnClick := BtnCopyFromClick;
 
   //'Path Overview' page
   TabOverview := TTabSheet.Create(Self);
@@ -1866,7 +1883,55 @@ begin
       _CopyList.Checked[i] := False;
 end;
 
+// copies the tabs of Src to Dst (OnlyTab <> '': just the tab with that name,
+// otherwise all tabs, and Dst gets the same tab order). Missing tabs are created.
+// Result: number of copied tabs.
+function TFrmMediaPanelOptions.CopyTabsBetween(Src, Dst : TJMediaSystem;
+  const OnlyTab : String; SwapNames, SettingsOnly : Boolean) : Integer;
+var
+  k, Idx : Integer;
+begin
+  Result := 0;
+  if (Src = nil) or (Dst = nil) or (Src = Dst) then
+    Exit;
+
+  for k := 0 to Src.TabCount-1 do
+  begin
+    if (OnlyTab <> '') and (Src.Tabs[k].Caption <> OnlyTab) then
+      Continue;
+    Idx := Dst.IndexOf(Src.Tabs[k].Caption);
+    if Idx = -1 then
+      Idx := Dst.AddNewTab;
+    if SettingsOnly then
+      CopyTabSettings(Src.Tabs[k], Dst.Tabs[Idx])
+    else
+      CopyTab(Src.Tabs[k], Dst.Tabs[Idx], SwapNames, Src.Caption, Dst.Caption);
+    Inc(Result);
+  end;
+
+  //all tabs: same order as in the source system
+  if OnlyTab = '' then
+    for k := 0 to Src.TabCount-1 do
+    begin
+      Idx := Dst.IndexOf(Src.Tabs[k].Caption);
+      if (Idx <> -1) and (Idx <> k) and (k < Dst.TabCount) then
+        Dst.MoveTab(Idx, k);
+    end;
+end;
+
 procedure TFrmMediaPanelOptions.BtnCopyTabsClick(Sender: TObject);
+begin
+  ShowCopyDialog(False);
+end;
+
+procedure TFrmMediaPanelOptions.BtnCopyFromClick(Sender: TObject);
+begin
+  ShowCopyDialog(True);
+end;
+
+// CopyFrom = False: copy tabs of this system to other systems ('Copy to...')
+// CopyFrom = True : copy tabs of one other system to this system ('Copy from...')
+procedure TFrmMediaPanelOptions.ShowCopyDialog(CopyFrom : Boolean);
 var
   Dlg : TForm;
   PanTop, PanBtn : TPanel;
@@ -1874,33 +1939,39 @@ var
   ChkSwap, ChkSettings : TCheckBox;
   Lbl : TLabel;
   Btn : TButton;
-  Src, Dst : TJMediaSystem;
-  CurTabName : String;
+  LstFrom : TListBox;
+  Cur, Other : TJMediaSystem;
+  CurTabName, OnlyTab : String;
   Data : PTabRec;
-  SrcIdx : array of Integer;
-  i, k, Idx, CopiedTabs, CopiedSys : Integer;
+  i, CopiedTabs, CopiedSys : Integer;
 begin
   if (MS = nil) or (MS.SystemCount < 2) then
     Exit;
 
   FlushCurrent();
-  Src := MS.Systems[_SelectedSystem];
+  Cur := MS.Systems[_SelectedSystem];
 
-  //the tab shown on the right, if any
+  //the tab shown on the right, if any (for 'Copy from' it does not have to
+  //exist in this system yet)
   CurTabName := '';
   if (pgConfig.ActivePage = TabTabConfig) and (VTTabs.FocusedNode <> nil) then
   begin
     Data := VTTabs.GetNodeData(VTTabs.FocusedNode);
-    if Src.IndexOf(Data^.Name) <> -1 then
+    if CopyFrom or (Cur.IndexOf(Data^.Name) <> -1) then
       CurTabName := Data^.Name;
   end;
 
   CopiedTabs := 0;
   CopiedSys := 0;
+  LstFrom := nil;
+  Other := nil;
 
   Dlg := TForm.CreateNew(Self);
   try
-    Dlg.Caption := 'Copy tabs to other systems';
+    if CopyFrom then
+      Dlg.Caption := 'Copy tabs from another system to ' + Cur.Caption
+    else
+      Dlg.Caption := 'Copy tabs to other systems';
     Dlg.BorderStyle := bsDialog;
     Dlg.Position := poOwnerFormCenter;
     Dlg.Font.Assign(Font);
@@ -1925,7 +1996,10 @@ begin
     RadAll := TRadioButton.Create(Dlg);
     RadAll.Parent := PanTop;
     RadAll.SetBounds(12, 40, 590, 24);
-    RadAll.Caption := 'All tabs of ' + Src.Caption + ' (with their order)';
+    if CopyFrom then
+      RadAll.Caption := 'All tabs of the chosen system (with their order)'
+    else
+      RadAll.Caption := 'All tabs of ' + Cur.Caption + ' (with their order)';
 
     RadOne.Checked := CurTabName <> '';
     RadAll.Checked := CurTabName = '';
@@ -1933,7 +2007,10 @@ begin
     ChkSwap := TCheckBox.Create(Dlg);
     ChkSwap.Parent := PanTop;
     ChkSwap.SetBounds(12, 72, 590, 24);
-    ChkSwap.Caption := 'Replace \' + Src.Caption + '\ in the paths with the name of the target system';
+    if CopyFrom then
+      ChkSwap.Caption := 'Replace \<chosen system>\ in the paths with \' + Cur.Caption + '\'
+    else
+      ChkSwap.Caption := 'Replace \' + Cur.Caption + '\ in the paths with the name of the target system';
     ChkSwap.Checked := True;
     _CopySwapChk := ChkSwap;
 
@@ -1951,7 +2028,10 @@ begin
     Lbl := TLabel.Create(Dlg);
     Lbl.Parent := PanTop;
     Lbl.SetBounds(12, 140, 590, 22);
-    Lbl.Caption := 'Copy to these systems (tabs with the same name are overwritten):';
+    if CopyFrom then
+      Lbl.Caption := 'Copy from this system (tabs with the same name are overwritten):'
+    else
+      Lbl.Caption := 'Copy to these systems (tabs with the same name are overwritten):';
 
     PanBtn := TPanel.Create(Dlg);
     PanBtn.Parent := Dlg;
@@ -1959,17 +2039,20 @@ begin
     PanBtn.Height := 52;
     PanBtn.Align := alBottom;
 
-    Btn := TButton.Create(Dlg);
-    Btn.Parent := PanBtn;
-    Btn.SetBounds(12, 10, 110, 32);
-    Btn.Caption := 'Select all';
-    Btn.OnClick := CopyDlgAllClick;
+    if not CopyFrom then
+    begin
+      Btn := TButton.Create(Dlg);
+      Btn.Parent := PanBtn;
+      Btn.SetBounds(12, 10, 110, 32);
+      Btn.Caption := 'Select all';
+      Btn.OnClick := CopyDlgAllClick;
 
-    Btn := TButton.Create(Dlg);
-    Btn.Parent := PanBtn;
-    Btn.SetBounds(128, 10, 110, 32);
-    Btn.Caption := 'Select none';
-    Btn.OnClick := CopyDlgNoneClick;
+      Btn := TButton.Create(Dlg);
+      Btn.Parent := PanBtn;
+      Btn.SetBounds(128, 10, 110, 32);
+      Btn.Caption := 'Select none';
+      Btn.OnClick := CopyDlgNoneClick;
+    end;
 
     Btn := TButton.Create(Dlg);
     Btn.Parent := PanBtn;
@@ -1985,69 +2068,66 @@ begin
     Btn.Cancel := True;
     Btn.ModalResult := mrCancel;
 
-    _CopyList := TCheckListBox.Create(Dlg);
-    _CopyList.Parent := Dlg;
-    _CopyList.AlignWithMargins := True;
-    _CopyList.Margins.Left := 12;
-    _CopyList.Margins.Right := 12;
-    _CopyList.Align := alClient;
-    for i := 0 to MS.SystemCount-1 do
-      if i <> _SelectedSystem then
-        _CopyList.Items.AddObject(MS.Systems[i].Caption, TObject(Pointer(NativeInt(i))));
+    if CopyFrom then
+    begin
+      //only one source system
+      LstFrom := TListBox.Create(Dlg);
+      LstFrom.Parent := Dlg;
+      LstFrom.AlignWithMargins := True;
+      LstFrom.Margins.Left := 12;
+      LstFrom.Margins.Right := 12;
+      LstFrom.Align := alClient;
+      for i := 0 to MS.SystemCount-1 do
+        if i <> _SelectedSystem then
+          LstFrom.Items.AddObject(MS.Systems[i].Caption, TObject(Pointer(NativeInt(i))));
+    end
+    else
+    begin
+      _CopyList := TCheckListBox.Create(Dlg);
+      _CopyList.Parent := Dlg;
+      _CopyList.AlignWithMargins := True;
+      _CopyList.Margins.Left := 12;
+      _CopyList.Margins.Right := 12;
+      _CopyList.Align := alClient;
+      for i := 0 to MS.SystemCount-1 do
+        if i <> _SelectedSystem then
+          _CopyList.Items.AddObject(MS.Systems[i].Caption, TObject(Pointer(NativeInt(i))));
+    end;
 
     if Dlg.ShowModal <> mrOk then
       Exit;
 
-    //which tabs
-    SetLength(SrcIdx, 0);
     if RadOne.Checked then
+      OnlyTab := CurTabName
+    else
+      OnlyTab := '';
+
+    if CopyFrom then
     begin
-      Idx := Src.IndexOf(CurTabName);
-      if Idx <> -1 then
+      if LstFrom.ItemIndex < 0 then
       begin
-        SetLength(SrcIdx, 1);
-        SrcIdx[0] := Idx;
+        ShowMessage('No system chosen, nothing was copied.');
+        Exit;
       end;
+      Other := MS.Systems[Integer(NativeInt(Pointer(LstFrom.Items.Objects[LstFrom.ItemIndex])))];
+      if (OnlyTab <> '') and (Other.IndexOf(OnlyTab) = -1) then
+      begin
+        ShowMessage(Other.Caption + ' has no tab "' + OnlyTab + '", nothing was copied.');
+        Exit;
+      end;
+      CopiedTabs := CopyTabsBetween(Other, Cur, OnlyTab, ChkSwap.Checked, ChkSettings.Checked);
+      if CopiedTabs > 0 then
+        CopiedSys := 1;
     end
     else
-    begin
-      SetLength(SrcIdx, Src.TabCount);
-      for k := 0 to Src.TabCount-1 do
-        SrcIdx[k] := k;
-    end;
-
-    if Length(SrcIdx) = 0 then
-      Exit;
-
-    for i := 0 to _CopyList.Items.Count-1 do
-    begin
-      if not _CopyList.Checked[i] then
-        Continue;
-
-      Dst := MS.Systems[Integer(NativeInt(Pointer(_CopyList.Items.Objects[i])))];
-      for k := 0 to High(SrcIdx) do
+      for i := 0 to _CopyList.Items.Count-1 do
       begin
-        Idx := Dst.IndexOf(Src.Tabs[SrcIdx[k]].Caption);
-        if Idx = -1 then
-          Idx := Dst.AddNewTab;
-        if ChkSettings.Checked then
-          CopyTabSettings(Src.Tabs[SrcIdx[k]], Dst.Tabs[Idx])
-        else
-          CopyTab(Src.Tabs[SrcIdx[k]], Dst.Tabs[Idx], ChkSwap.Checked, Src.Caption, Dst.Caption);
-        Inc(CopiedTabs);
+        if not _CopyList.Checked[i] then
+          Continue;
+        Other := MS.Systems[Integer(NativeInt(Pointer(_CopyList.Items.Objects[i])))];
+        Inc(CopiedTabs, CopyTabsBetween(Cur, Other, OnlyTab, ChkSwap.Checked, ChkSettings.Checked));
+        Inc(CopiedSys);
       end;
-
-      //all tabs: same order as in the source system
-      if RadAll.Checked then
-        for k := 0 to Src.TabCount-1 do
-        begin
-          Idx := Dst.IndexOf(Src.Tabs[k].Caption);
-          if (Idx <> -1) and (Idx <> k) and (k < Dst.TabCount) then
-            Dst.MoveTab(Idx, k);
-        end;
-
-      Inc(CopiedSys);
-    end;
   finally
     _CopyList := nil;
     _CopySwapChk := nil;
@@ -2058,8 +2138,16 @@ begin
   if CopiedSys > 0 then
   begin
     RefreshSystemStatus();
-    ShowMessage(Format('%d tab settings copied to %d systems.  Press OK in this window to save.',
-      [CopiedTabs, CopiedSys]));
+    if CopyFrom then
+    begin
+      //this system was changed: show the new values
+      ReloadCurrentView();
+      ShowMessage(Format('%d tab settings copied from %s.  Press OK in this window to save.',
+        [CopiedTabs, Other.Caption]));
+    end
+    else
+      ShowMessage(Format('%d tab settings copied to %d systems.  Press OK in this window to save.',
+        [CopiedTabs, CopiedSys]));
   end;
 end;
 
