@@ -57,7 +57,11 @@ begin
   _QPFolder := getCurrentDir();
   _ToolStatedPath := Ini.ReadString(SectionName, 'Path','');
   _ToolRelativePath := ExtractRelativePath(_QPFolder, _ToolStatedPath);
-  _ToolPathLoadedAsRelative := _ToolRelativePath = _ToolStatedPath;
+  //a path is relative to the QP folder only if it has no drive and doesn't
+  //start with \ . (ExtractRelativePath returns a path on another drive
+  //unchanged, so 'C:\Windows\explorer.exe' used to become 'E:\QP\C:\Windows\...')
+  _ToolPathLoadedAsRelative := (ExtractFileDrive(_ToolStatedPath) = '') and
+    ( (_ToolStatedPath = '') or (_ToolStatedPath[1] <> '\') );
   _path := _ToolStatedPath;
   if _ToolPathLoadedAsRelative then
   begin
