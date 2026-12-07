@@ -2021,9 +2021,10 @@ begin
     ChkSettings.Hint := 'Missing tabs are created without paths, existing paths stay unchanged.' + #13#10 +
                         'Systems with empty tabs are shown in blue.';
     ChkSettings.ShowHint := True;
-    ChkSettings.Checked := False;
+    ChkSettings.Checked := True; //default: copy only settings
     _CopySettingsChk := ChkSettings;
     ChkSettings.OnClick := CopyDlgSettingsOnlyClick;
+    CopyDlgSettingsOnlyClick(ChkSettings); //unchecks and disables 'Replace ...'
 
     Lbl := TLabel.Create(Dlg);
     Lbl.Parent := PanTop;
