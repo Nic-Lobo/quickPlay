@@ -644,6 +644,7 @@ type
     function SelectedFolder:string;
     function SelectedQPDir() : TQPDir;
     function GetToolROM() : TQPROM;
+    procedure BuildToolContext(const ToolParams : String; ROM : TQPROM; Context : TStrings);
     function SelectedTxtFile():String;
     function GetSplitDirVert: Integer;
     function GetSplitDirHorz: Integer;
@@ -1779,6 +1780,66 @@ begin
 
   if aNode <> nil then
     Result := TQPROM(GetObject(VTRoms, aNode));
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.BuildToolContext(const ToolParams : String; ROM : TQPROM; Context : TStrings);
+const
+  MEDIAVAR = '%MEDIADIR:';
+var
+  Dir, Rest, TabName : String;
+  P, E : Integer;
+  Emu : TQPEmu;
+  Ini : TMemIniFile;
+begin
+  //the tool-only variables for the Tools sidebar (see TQPExe.RunTool).
+  //only read when a tool is started, nothing is kept or written.
+  //directories without trailing \ : "C:\dir\" would end the quotes early.
+  Dir := GetSelectedFolder;
+  if Dir <> '' then
+  begin
+    Context.Values['ROMDATADIR'] := ExcludeTrailingPathDelimiter(Dir);
+
+    //the list relative to the data folder, eg 'Console\1990 - Philips CD-I'
+    if AnsiStartsText(Settings.Paths.ROMSDir, Dir) then
+      Context.Values['ROMDATA'] := ExcludeTrailingPathDelimiter(
+        Copy(Dir, Length(Settings.Paths.ROMSDir) + 1, MaxInt));
+
+    //GoodMerge compatibility of the list (1 = not usable for EmulationStation)
+    Context.Values['GOODMERGECOMPAT'] := '0';
+    if FileExists(Dir + 'folders.ini') then
+    begin
+      Ini := TMemIniFile.Create(Dir + 'folders.ini');
+      try
+        if Ini.ReadBool('GoodMerge', 'GoodMergeCompat', False) then
+          Context.Values['GOODMERGECOMPAT'] := '1';
+      finally
+        FreeAndNil(Ini);
+      end;
+    end;
+  end;
+
+  if ROM = nil then
+    exit;
+
+  Context.Values['GAMENAME'] := ROM.Name;
+
+  //%MEDIADIR:<Tab>% - only the tabs the tool's parameters ask for are searched
+  Emu := EmuList.GetEmuForROM(ROM);
+  Rest := ToolParams;
+  P := JCLStrings.StrIPos(MEDIAVAR, Rest);
+  while P <> 0 do
+  begin
+    Delete(Rest, 1, P + Length(MEDIAVAR) - 1);
+    E := Pos('%', Rest);
+    if E = 0 then
+      Break;
+    TabName := Copy(Rest, 1, E - 1);
+    Delete(Rest, 1, E);
+    Context.Values['MEDIADIR:' + TabName] := _MediaSearch.ShownMediaDir(TabName, ROM, Emu);
+    P := JCLStrings.StrIPos(MEDIAVAR, Rest);
+  end;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -6362,6 +6423,8 @@ var
   HitNode : PVirtualNode;
   Hit : THitInfo;
   Tool : TQPTool;
+  ROM : TQPROM;
+  Context : TStringList;
 begin
   VTTools.GetHitTestInfoAt(_ToolPt.X, _ToolPt.Y, True, Hit);
   HitNode := Hit.HitNode;
@@ -6370,11 +6433,18 @@ begin
     Tool := TQPTool(GetObject(VTTools, HitNode));
     if FileExists(Tool.Path) then
     begin
-      //the tool gets the selected game (if any) as context for its parameters
+      //the tool gets the selected list and game (if any) as context for its parameters
+      Context := TStringList.Create;
       try
-        Tool.RunTool(GetToolROM(), ToolList);
-      except
-        on E : Exception do MessageDlg(E.Message, mtError, [mbOK], poMainFormCenter);
+        try
+          ROM := GetToolROM();
+          BuildToolContext(Tool.Parameters, ROM, Context);
+          Tool.RunTool(ROM, ToolList, Context);
+        except
+          on E : Exception do MessageDlg(E.Message, mtError, [mbOK], poMainFormCenter);
+        end;
+      finally
+        FreeAndNil(Context);
       end;
     end
     else

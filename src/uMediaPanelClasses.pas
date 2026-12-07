@@ -66,6 +66,7 @@ type
 
     //system handling functions
     Function SystemIndexOf(Sys : String) : Integer;
+    Function ShownMediaDir(TabCaption : String; ROM : TQPROM; Emu : TQPEmu) : String;
     procedure LoadSystems();
     procedure SaveSystems();
 
@@ -91,7 +92,7 @@ type
 implementation
 
 uses Controls, IniFiles, Graphics, JCLStrings, ftabImageViewer, ftabTextOnly,
-  ftabThumbBrowser, ftabQuickPlay, ftabSysEmu, uMediaTabClass;
+  ftabThumbBrowser, ftabQuickPlay, ftabSysEmu, uMediaTabClass, ujImages;
 
 {-----------------------------------------------------------------------------}
 
@@ -828,6 +829,64 @@ begin
 
   Finally
     FreeAndNil(outFile);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+{ The folder of the file the tab TabCaption shows first for ROM, for the tool
+  variable %MEDIADIR:<Tab>%. The tab searches its paths in order with the same
+  search it uses for showing, so this works for tabs that aren't open, too.
+  For an image inside a zip the zip file is returned. '' if the system has no
+  such image or thumbnail tab or it finds nothing. The tab's list of found
+  files stays as it was. }
+Function TJMediaSearch.ShownMediaDir(TabCaption : String; ROM : TQPROM; Emu : TQPEmu) : String;
+var
+  SysIndex, TabIndex, i : Integer;
+  Tab : TJMediaTab;
+  OldFound : TStringList;
+begin
+  Result := '';
+  if (ROM = nil) or (Emu = nil) then
+    exit;
+
+  SysIndex := Self.SystemIndexOf(Emu.System);
+  if SysIndex = -1 then
+    exit;
+
+  TabIndex := Self.Systems[SysIndex].IndexOf(TabCaption);
+  if TabIndex = -1 then
+    exit;
+
+  Tab := Self.Systems[SysIndex].Tabs[TabIndex];
+  if (Tab.TabType <> jtabImages) and (Tab.TabType <> jtabThumbnail) then
+    exit;
+
+  OldFound := TStringList.Create;
+  try
+    OldFound.Assign(Tab.FilesFound);
+    try
+      Tab.SearchForFiles(ROM);
+      for i := 0 to Tab.FilesFound.Count-1 do
+      begin
+        if Tab.FilesFound.Names[i] <> '' then
+        begin
+          //an image inside a zip: 'zipfile=image'
+          Result := Tab.FilesFound.Names[i];
+          Break;
+        end
+        else if (Tab.TabType <> jtabImages) or HasImageFileExt(Tab.FilesFound[i]) then
+        begin
+          //no trailing \ : "C:\dir\" would end the quotes early on a command line
+          Result := ExcludeTrailingPathDelimiter(ExtractFilePath(Tab.FilesFound[i]));
+          Break;
+        end;
+      end;
+    finally
+      Tab.FilesFound.Assign(OldFound);
+    end;
+  finally
+    FreeAndNil(OldFound);
   end;
 end;
 

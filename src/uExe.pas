@@ -83,7 +83,7 @@ Type
     Procedure Run();overload;
     Procedure Run(Tools : TQPExeList; ExtrDir : String);overload;
     Procedure Run(RomObj : TQPRom; Tools : TQPExeList; ExtrDir : String);overload;
-    Procedure RunTool(ROMObj : TQPROM; Tools : TQPExeList);
+    Procedure RunTool(ROMObj : TQPROM; Tools : TQPExeList; Context : TStrings);
   end;
 
 implementation
@@ -503,10 +503,17 @@ end;
   its parameters are decoded with ROMObj (nil = no game selected).
   Unlike Run(ROMObj, ...) the ROM is not prepared (no unzipping, no check that
   the ROM file exists), so a tool can also work on the whole list.
-  Tools that don't support parameters are started like before (exe only). }
-Procedure TQPExe.RunTool(ROMObj : TQPROM; Tools : TQPExeList);
+  Tools that don't support parameters are started like before (exe only).
+  Context holds the tool-only variables as Name=Value without the % signs
+  (ROMDATA, ROMDATADIR, GAMENAME, GOODMERGECOMPAT, MEDIADIR:<Tab>); only
+  variables with a value are listed. May be nil. }
+Procedure TQPExe.RunTool(ROMObj : TQPROM; Tools : TQPExeList; Context : TStrings);
+const
+  ContextVars : array[0..3] of String =
+    ('%ROMDATA%', '%ROMDATADIR%', '%GAMENAME%', '%GOODMERGECOMPAT%');
 var
-  CmdLine : String;
+  CmdLine, Missing : String;
+  i, P, E : Integer;
 begin
   if not _CmdLine then
   begin
@@ -515,10 +522,43 @@ begin
   end;
 
   //a tool whose parameters refer to a game can't run without one
-  if (ROMObj = nil) and Self.ParamRequiresROM(_parameters) then
+  if (ROMObj = nil) and
+     ( Self.ParamRequiresROM(_parameters) or
+       (JCLStrings.StrIPos('%GAMENAME%', _parameters) <> 0) or
+       (JCLStrings.StrIPos('%MEDIADIR:', _parameters) <> 0) ) then
     raise EJException.Create(QP_TOOL_NEEDS_ROM);
 
-  CmdLine := Self.DecodeParameterVariables(_parameters, ROMObj, Tools);
+  //first the tool-only variables of the current selection
+  CmdLine := _parameters;
+  if Context <> nil then
+    for i := 0 to Context.Count-1 do
+      JCLStrings.StrReplace(CmdLine, '%' + Context.Names[i] + '%',
+        Context.ValueFromIndex[i], [rfIgnoreCase, rfReplaceAll]);
+
+  //a variable still in the line has no value: don't run the tool with a gap
+  Missing := '';
+  for i := Low(ContextVars) to High(ContextVars) do
+    if JCLStrings.StrIPos(ContextVars[i], CmdLine) <> 0 then
+    begin
+      Missing := ContextVars[i];
+      Break;
+    end;
+  if Missing = '' then
+  begin
+    P := JCLStrings.StrIPos('%MEDIADIR:', CmdLine);
+    if P <> 0 then
+    begin
+      E := PosEx('%', CmdLine, P + 1);
+      if E = 0 then
+        E := Length(CmdLine);
+      Missing := Copy(CmdLine, P, E - P + 1);
+    end;
+  end;
+  if Missing <> '' then
+    raise EJException.Create(Format(QP_TOOL_VAR_EMPTY, [Missing]));
+
+  //then the usual game and exe variables
+  CmdLine := Self.DecodeParameterVariables(CmdLine, ROMObj, Tools);
 
   //like emulators: parameters containing %EXEPATH% call the exe themselves
   if not AnsiContainsText(_parameters, '%EXEPATH%') then
