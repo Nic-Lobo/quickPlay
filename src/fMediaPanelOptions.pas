@@ -153,6 +153,7 @@ type
     _Entries : array of TMPPathEntry;
     _Seq : Integer;
     _CopyList : TCheckListBox;
+    _CopySwapChk, _CopySettingsChk : TCheckBox;
     TabOverview : TTabSheet;
     EdtOvFilter, EdtOvFind, EdtOvReplace : TEdit;
     ChkOvMissing, ChkOvEnabled, ChkOvIgnoreCase : TCheckBox;
@@ -194,6 +195,8 @@ type
     procedure BtnCopyTabsClick(Sender: TObject);
     procedure CopyDlgAllClick(Sender: TObject);
     procedure CopyDlgNoneClick(Sender: TObject);
+    procedure CopyDlgSettingsOnlyClick(Sender: TObject);
+    procedure CopyTabSettings(SrcTab, DstTab : TJMediaTab);
   public
     destructor Destroy; override;
     { Public declarations }
@@ -1808,6 +1811,26 @@ begin
       DstTab.VideoPaths.Add(SrcTab.VideoPaths[i]);
 end;
 
+//"Copy only settings": display options and enabled state, paths stay untouched
+procedure TFrmMediaPanelOptions.CopyTabSettings(SrcTab, DstTab : TJMediaTab);
+begin
+  DstTab.Enabled := SrcTab.Enabled;
+  DstTab.InfoTab := SrcTab.InfoTab;
+  DstTab.ThumbOpt := SrcTab.ThumbOpt;
+  DstTab.ImageOpt := SrcTab.ImageOpt;
+  DstTab.TextOpt.Assign(SrcTab.TextOpt);
+end;
+
+//"Copy only settings" and "Replace ..." can not be used together
+procedure TFrmMediaPanelOptions.CopyDlgSettingsOnlyClick(Sender: TObject);
+begin
+  if (_CopySwapChk = nil) or (_CopySettingsChk = nil) then
+    Exit;
+  if _CopySettingsChk.Checked then
+    _CopySwapChk.Checked := False;
+  _CopySwapChk.Enabled := not _CopySettingsChk.Checked;
+end;
+
 procedure TFrmMediaPanelOptions.CopyDlgAllClick(Sender: TObject);
 var
   i : Integer;
@@ -1831,7 +1854,7 @@ var
   Dlg : TForm;
   PanTop, PanBtn : TPanel;
   RadOne, RadAll : TRadioButton;
-  ChkSwap : TCheckBox;
+  ChkSwap, ChkSettings : TCheckBox;
   Lbl : TLabel;
   Btn : TButton;
   Src, Dst : TJMediaSystem;
@@ -1870,7 +1893,7 @@ begin
     PanTop := TPanel.Create(Dlg);
     PanTop.Parent := Dlg;
     PanTop.BevelOuter := bvNone;
-    PanTop.Height := 140;
+    PanTop.Height := 172;
     PanTop.Align := alTop;
 
     RadOne := TRadioButton.Create(Dlg);
@@ -1895,10 +1918,21 @@ begin
     ChkSwap.SetBounds(12, 72, 590, 24);
     ChkSwap.Caption := 'Replace \' + Src.Caption + '\ in the paths with the name of the target system';
     ChkSwap.Checked := True;
+    _CopySwapChk := ChkSwap;
+
+    ChkSettings := TCheckBox.Create(Dlg);
+    ChkSettings.Parent := PanTop;
+    ChkSettings.SetBounds(12, 102, 590, 24);
+    ChkSettings.Caption := 'Copy only settings (order, enabled state, display options - paths stay unchanged)';
+    ChkSettings.Hint := 'Only tabs that already exist in the target system are changed';
+    ChkSettings.ShowHint := True;
+    ChkSettings.Checked := False;
+    _CopySettingsChk := ChkSettings;
+    ChkSettings.OnClick := CopyDlgSettingsOnlyClick;
 
     Lbl := TLabel.Create(Dlg);
     Lbl.Parent := PanTop;
-    Lbl.SetBounds(12, 108, 590, 22);
+    Lbl.SetBounds(12, 140, 590, 22);
     Lbl.Caption := 'Copy to these systems (tabs with the same name are overwritten):';
 
     PanBtn := TPanel.Create(Dlg);
@@ -1976,9 +2010,19 @@ begin
       for k := 0 to High(SrcIdx) do
       begin
         Idx := Dst.IndexOf(Src.Tabs[SrcIdx[k]].Caption);
-        if Idx = -1 then
-          Idx := Dst.AddNewTab;
-        CopyTab(Src.Tabs[SrcIdx[k]], Dst.Tabs[Idx], ChkSwap.Checked, Src.Caption, Dst.Caption);
+        if ChkSettings.Checked then
+        begin
+          //settings only: tabs missing in the target are not created
+          if Idx = -1 then
+            Continue;
+          CopyTabSettings(Src.Tabs[SrcIdx[k]], Dst.Tabs[Idx]);
+        end
+        else
+        begin
+          if Idx = -1 then
+            Idx := Dst.AddNewTab;
+          CopyTab(Src.Tabs[SrcIdx[k]], Dst.Tabs[Idx], ChkSwap.Checked, Src.Caption, Dst.Caption);
+        end;
         Inc(CopiedTabs);
       end;
 
@@ -1995,6 +2039,8 @@ begin
     end;
   finally
     _CopyList := nil;
+    _CopySwapChk := nil;
+    _CopySettingsChk := nil;
     FreeAndNil(Dlg);
   end;
 
