@@ -150,6 +150,7 @@ type
     //editor additions: missing paths, path overview with find/replace, copy tabs.
   private
     _SysMissing : array of Boolean;
+    _SysEmpty : array of Boolean; //an enabled image/thumbnail tab without paths
     _Entries : array of TMPPathEntry;
     _Seq : Integer;
     _CopyList : TCheckListBox;
@@ -1285,20 +1286,22 @@ end;
 {-----------------------------------------------------------------------------}
 
 // marks the systems with a missing system image or a missing path in an
-// enabled tab (OnlySystem >= 0: check just that system).
+// enabled tab (red) and the systems with an enabled image/thumbnail tab
+// without any paths (blue). OnlySystem >= 0: check just that system.
 procedure TFrmMediaPanelOptions.RefreshSystemStatus(OnlySystem : Integer = -1);
 var
   s, t, l : Integer;
   Sys : TJMediaSystem;
   aTab : TJMediaTab;
-  Missing : Boolean;
+  Missing, Empty : Boolean;
 begin
   if MS = nil then
     Exit;
 
-  if Length(_SysMissing) <> MS.SystemCount then
+  if (Length(_SysMissing) <> MS.SystemCount) or (Length(_SysEmpty) <> MS.SystemCount) then
   begin
     SetLength(_SysMissing, MS.SystemCount);
+    SetLength(_SysEmpty, MS.SystemCount);
     OnlySystem := -1;
   end;
 
@@ -1333,6 +1336,19 @@ begin
     end;
 
     _SysMissing[s] := Missing;
+
+    Empty := False;
+    for t := 0 to Sys.TabCount-1 do
+    begin
+      aTab := Sys.Tabs[t];
+      if aTab.Enabled and (aTab.TabType in [jtabImages, jtabThumbnail]) and
+         (aTab.Paths.Count = 0) then
+      begin
+        Empty := True;
+        Break;
+      end;
+    end;
+    _SysEmpty[s] := Empty;
   end;
 
   VTSystems.Invalidate;
@@ -1355,9 +1371,13 @@ procedure TFrmMediaPanelOptions.VTSystemsPaintText(Sender: TBaseVirtualTree;
   const TargetCanvas: TCanvas; Node: PVirtualNode; Column: TColumnIndex;
   TextType: TVSTTextType);
 begin
-  if (Node <> nil) and (Integer(Node.Index) < Length(_SysMissing)) and
-     _SysMissing[Node.Index] then
-    TargetCanvas.Font.Color := clRed;
+  if Node = nil then
+    Exit;
+  //red (missing paths) wins over blue (empty tabs)
+  if (Integer(Node.Index) < Length(_SysMissing)) and _SysMissing[Node.Index] then
+    TargetCanvas.Font.Color := clRed
+  else if (Integer(Node.Index) < Length(_SysEmpty)) and _SysEmpty[Node.Index] then
+    TargetCanvas.Font.Color := clBlue;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -1785,16 +1805,7 @@ procedure TFrmMediaPanelOptions.CopyTab(SrcTab, DstTab : TJMediaTab;
 var
   i : Integer;
 begin
-  DstTab.Caption := SrcTab.Caption;
-  DstTab.Enabled := SrcTab.Enabled;
-  DstTab.TabType := SrcTab.TabType;
-  DstTab.SearchType := SrcTab.SearchType;
-  DstTab.MAMEuseParentForSearch := SrcTab.MAMEuseParentForSearch;
-  DstTab.SearchInROMPath := SrcTab.SearchInROMPath;
-  DstTab.InfoTab := SrcTab.InfoTab;
-  DstTab.ThumbOpt := SrcTab.ThumbOpt;
-  DstTab.ImageOpt := SrcTab.ImageOpt;
-  DstTab.TextOpt.Assign(SrcTab.TextOpt);
+  CopyTabSettings(SrcTab, DstTab);
 
   DstTab.Paths.Clear;
   for i := 0 to SrcTab.Paths.Count-1 do
@@ -1811,10 +1822,16 @@ begin
       DstTab.VideoPaths.Add(SrcTab.VideoPaths[i]);
 end;
 
-//"Copy only settings": display options and enabled state, paths stay untouched
+//everything of a tab except the media paths and the video paths
+//("Copy only settings": the paths of the target tab stay untouched)
 procedure TFrmMediaPanelOptions.CopyTabSettings(SrcTab, DstTab : TJMediaTab);
 begin
+  DstTab.Caption := SrcTab.Caption;
   DstTab.Enabled := SrcTab.Enabled;
+  DstTab.TabType := SrcTab.TabType;
+  DstTab.SearchType := SrcTab.SearchType;
+  DstTab.MAMEuseParentForSearch := SrcTab.MAMEuseParentForSearch;
+  DstTab.SearchInROMPath := SrcTab.SearchInROMPath;
   DstTab.InfoTab := SrcTab.InfoTab;
   DstTab.ThumbOpt := SrcTab.ThumbOpt;
   DstTab.ImageOpt := SrcTab.ImageOpt;
@@ -1923,8 +1940,9 @@ begin
     ChkSettings := TCheckBox.Create(Dlg);
     ChkSettings.Parent := PanTop;
     ChkSettings.SetBounds(12, 102, 590, 24);
-    ChkSettings.Caption := 'Copy only settings (order, enabled state, display options - paths stay unchanged)';
-    ChkSettings.Hint := 'Only tabs that already exist in the target system are changed';
+    ChkSettings.Caption := 'Copy only settings (everything except the media and video paths)';
+    ChkSettings.Hint := 'Missing tabs are created without paths, existing paths stay unchanged.' + #13#10 +
+                        'Systems with empty tabs are shown in blue.';
     ChkSettings.ShowHint := True;
     ChkSettings.Checked := False;
     _CopySettingsChk := ChkSettings;
@@ -2010,19 +2028,12 @@ begin
       for k := 0 to High(SrcIdx) do
       begin
         Idx := Dst.IndexOf(Src.Tabs[SrcIdx[k]].Caption);
+        if Idx = -1 then
+          Idx := Dst.AddNewTab;
         if ChkSettings.Checked then
-        begin
-          //settings only: tabs missing in the target are not created
-          if Idx = -1 then
-            Continue;
-          CopyTabSettings(Src.Tabs[SrcIdx[k]], Dst.Tabs[Idx]);
-        end
+          CopyTabSettings(Src.Tabs[SrcIdx[k]], Dst.Tabs[Idx])
         else
-        begin
-          if Idx = -1 then
-            Idx := Dst.AddNewTab;
           CopyTab(Src.Tabs[SrcIdx[k]], Dst.Tabs[Idx], ChkSwap.Checked, Src.Caption, Dst.Caption);
-        end;
         Inc(CopiedTabs);
       end;
 
