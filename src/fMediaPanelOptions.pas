@@ -7,7 +7,7 @@ uses
   Dialogs, StdCtrls, Mask, JvExMask, JvSpin, ExtCtrls, ComCtrls, JvExStdCtrls,
   JvButton, JvCtrls, VirtualTrees, VirtualTrees.Types, uVTHeaderFix, uMediaPanelClasses, JvComponent, JvBaseDlg,
   JvBrowseFolder, Spin, JvToolEdit, activeX, uMediaMiscTypes, JvComponentBase,
-  fJWinFontForm, CheckLst, uMediaTabClass;
+  fJWinFontForm, CheckLst, uMediaTabClass, uMediaSystemClass;
 
 type
   //one row of the 'Path Overview' page: a path of a tab (media or video) or a
@@ -211,7 +211,7 @@ type
 implementation
 
 uses JCLStrings, IniFiles, fMain, fMediaAddDefaultTab,
-     uFolderDialog, uMediaSystemClass;
+     uFolderDialog;
 
 {$R *.dfm}
 
