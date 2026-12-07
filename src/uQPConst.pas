@@ -17,6 +17,7 @@ QP_UNCHANGED = 'Unchanged';
 //utilties
 QP_RUN_PROCESS_EMPTY = 'Empty string was passed to Run Process function';
 QP_RUN_PROCESS_FAIL = 'The process could not be started, please check the application exists';
+QP_TOOL_NEEDS_ROM = 'This tool needs a game. Please select a game first.';
 
 QP_ROMS_DATA_FILES_NOT_FOUND = 'There are no ROM datafiles found';
 QP_ROMS_DATA_DIR_NOT_FOUND = 'The data directories were not found - they will be now be created';

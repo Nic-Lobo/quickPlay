@@ -643,6 +643,7 @@ type
     //Property Codes
     function SelectedFolder:string;
     function SelectedQPDir() : TQPDir;
+    function GetToolROM() : TQPROM;
     function SelectedTxtFile():String;
     function GetSplitDirVert: Integer;
     function GetSplitDirHorz: Integer;
@@ -1759,6 +1760,26 @@ Begin
   else
     SelectedFolder := '';
 End;
+
+{-----------------------------------------------------------------------------}
+
+function TMainFrm.GetToolROM() : TQPROM;
+var
+  aNode : PVirtualNode;
+begin
+  //the selected game for the Tools sidebar, nil if none is selected.
+  //a selected compressed contents node counts as its parent game.
+  Result := nil;
+  aNode := VTRoms.FocusedNode;
+  if (aNode = nil) or (not VTRoms.Selected[aNode]) then
+    exit;
+
+  if VTRoms.GetNodeLevel(aNode) > 0 then
+    aNode := VTRoms.NodeParent[aNode];
+
+  if aNode <> nil then
+    Result := TQPROM(GetObject(VTRoms, aNode));
+end;
 
 {-----------------------------------------------------------------------------}
 
@@ -6348,7 +6369,14 @@ begin
   begin
     Tool := TQPTool(GetObject(VTTools, HitNode));
     if FileExists(Tool.Path) then
-      Tool.Run()
+    begin
+      //the tool gets the selected game (if any) as context for its parameters
+      try
+        Tool.RunTool(GetToolROM(), ToolList);
+      except
+        on E : Exception do MessageDlg(E.Message, mtError, [mbOK], poMainFormCenter);
+      end;
+    end
     else
       MessageDlg(J_FILE_NOT_EXIST, mtError, [mbOK], poMainFormCenter);
   end;

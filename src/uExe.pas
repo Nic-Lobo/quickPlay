@@ -10,6 +10,7 @@ Type
     Function PreRunROMConfigure(var ZipList : TStringList; ROMObj : TQPROM; ExtrDir : String) : String;  //returns new path to ROM.
     procedure AfterRunROMConfigure(var ZipList : TStringList; ROMObj : TQPROM; ExtrDir : String);
     Function ParamRequiresROM(Cmd : String) : Boolean;
+    Function StartToolProcess(const CmdLine, CurrDir : String) : Boolean;
   protected
     _name : String;             //The name of exe - PrimaryID!
     _Version : String;          //The exe version.
@@ -82,6 +83,7 @@ Type
     Procedure Run();overload;
     Procedure Run(Tools : TQPExeList; ExtrDir : String);overload;
     Procedure Run(RomObj : TQPRom; Tools : TQPExeList; ExtrDir : String);overload;
+    Procedure RunTool(ROMObj : TQPROM; Tools : TQPExeList);
   end;
 
 implementation
@@ -493,6 +495,91 @@ begin
   AddToLog('End of Launch Code ----------');
   {$ENDIF}
 
+end;
+
+{-----------------------------------------------------------------------------}
+
+{ Runs a tool from the Tools sidebar with the current selection as context:
+  its parameters are decoded with ROMObj (nil = no game selected).
+  Unlike Run(ROMObj, ...) the ROM is not prepared (no unzipping, no check that
+  the ROM file exists), so a tool can also work on the whole list.
+  Tools that don't support parameters are started like before (exe only). }
+Procedure TQPExe.RunTool(ROMObj : TQPROM; Tools : TQPExeList);
+var
+  CmdLine : String;
+begin
+  if not _CmdLine then
+  begin
+    Self.Run();
+    exit;
+  end;
+
+  //a tool whose parameters refer to a game can't run without one
+  if (ROMObj = nil) and Self.ParamRequiresROM(_parameters) then
+    raise EJException.Create(QP_TOOL_NEEDS_ROM);
+
+  CmdLine := Self.DecodeParameterVariables(_parameters, ROMObj, Tools);
+
+  //like emulators: parameters containing %EXEPATH% call the exe themselves
+  if not AnsiContainsText(_parameters, '%EXEPATH%') then
+    CmdLine := Trim('"' + _path + '" ' + CmdLine);
+
+  //batch files run through cmd.exe; /s keeps the quotes inside the line intact
+  if AnsiSameText(ExtractFileExt(_path), '.bat') or
+     AnsiSameText(ExtractFileExt(_path), '.cmd') then
+    CmdLine := 'cmd.exe /s /c "' + CmdLine + '"';
+
+  try
+    if not Self.StartToolProcess(CmdLine, ExtractFilePath(_path)) then
+      raise EJException.Create(QP_RUN_PROCESS_FAIL + #13#10 + CmdLine);
+  finally
+    SetCurrentDir(MainFrm.Settings.Paths.AppDir);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+{ Starts a process with a command line of any length (RunProcess in
+  ujProcesses copies it into a 256 character buffer).
+  Waits for the process to end if the exe is set to do so. }
+Function TQPExe.StartToolProcess(const CmdLine, CurrDir : String) : Boolean;
+var
+  SI : TStartupInfo;
+  PI : TProcessInformation;
+  CmdBuf : String;
+  PDir : PChar;
+  ProcExit : DWORD;
+begin
+  FillChar(SI, SizeOf(SI), 0);
+  SI.cb := SizeOf(SI);
+  SI.dwFlags := STARTF_USESHOWWINDOW;
+  SI.wShowWindow := SW_SHOWNORMAL;
+
+  //CreateProcess may write into the command line, so it needs its own copy
+  CmdBuf := CmdLine;
+  UniqueString(CmdBuf);
+
+  if CurrDir <> '' then
+    PDir := PChar(CurrDir)
+  else
+    PDir := nil;
+
+  Result := CreateProcess(nil, PChar(CmdBuf), nil, nil, False,
+              CREATE_NEW_PROCESS_GROUP or NORMAL_PRIORITY_CLASS, nil, PDir, SI, PI);
+  if not Result then
+    exit;
+
+  CloseHandle(PI.hThread);
+  try
+    if _WaitForEXEEnd then
+      while GetExitCodeProcess(PI.hProcess, ProcExit) and (ProcExit = STILL_ACTIVE) do
+      begin
+        Application.ProcessMessages;
+        WaitForSingleObject(PI.hProcess, 100);
+      end;
+  finally
+    CloseHandle(PI.hProcess);
+  end;
 end;
 
 {-----------------------------------------------------------------------------}
