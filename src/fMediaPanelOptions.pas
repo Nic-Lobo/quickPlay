@@ -590,6 +590,12 @@ begin
   Fit(VTSystems);
   Fit(VTTabs);
   Fit(pgConfig);
+
+  //the system list needs no horizontal scroll bar; with it, the vertical
+  //scroll range came out too short and the scroll bar jumped back before the
+  //last system
+  VTSystems.ScrollBarOptions.ScrollBars := ssVertical;
+  VTSystems.UpdateScrollBars(True);
 end;
 
 {-----------------------------------------------------------------------------}
