@@ -156,6 +156,10 @@ type
     _CopyList : TCheckListBox;
     _CopySwapChk, _CopySettingsChk : TCheckBox;
     TabOverview : TTabSheet;
+    TabPopulate : TTabSheet;
+    MemPopMap, MemPopAll : TMemo;
+    EdtPopAllTab : TEdit;
+    BtnPopulate : TButton;
     EdtOvFilter, EdtOvFind, EdtOvReplace : TEdit;
     ChkOvMissing, ChkOvEnabled, ChkOvIgnoreCase : TCheckBox;
     LblOvCount : TLabel;
@@ -195,6 +199,10 @@ type
       State: TCustomDrawState; var DefaultDraw: Boolean);
     procedure BtnCopyTabsClick(Sender: TObject);
     procedure BtnCopyFromClick(Sender: TObject);
+    procedure BtnPopulateClick(Sender: TObject);
+    procedure LoadPopulateSettings();
+    procedure SavePopulateSettings();
+    function PopulateFolderOf(const TabName : String) : String;
     procedure ShowCopyDialog(CopyFrom : Boolean);
     function CopyTabsBetween(Src, Dst : TJMediaSystem; const OnlyTab : String;
       SwapNames, SettingsOnly : Boolean) : Integer;
@@ -543,6 +551,7 @@ begin
   end;
 
   BuildEditorControls();
+  LoadPopulateSettings();
 end;
 
 {-----------------------------------------------------------------------------}
@@ -864,6 +873,8 @@ begin
     FreeAndNil(Ini);
   end;
 
+  SavePopulateSettings();
+
 end;
 
 {-----------------------------------------------------------------------------}
@@ -1171,12 +1182,25 @@ begin
                     'Blue = an enabled image/thumbnail tab has no paths';
   VTSystems.ShowHint := True;
 
-  //'Copy to...' next to the tab buttons
+  //'Populate' next to the tab buttons
+  BtnPopulate := TButton.Create(Self);
+  BtnPopulate.Parent := TabPaths;
+  BtnPopulate.Caption := 'Populate';
+  BtnPopulate.SetBounds(btnDeleteDefaultTab.Left + btnDeleteDefaultTab.Width + 6,
+                        btnDeleteDefaultTab.Top,
+                        TextW(BtnPopulate.Caption) + 16,
+                        btnDeleteDefaultTab.Height);
+  BtnPopulate.Hint := 'Fill the other enabled tabs of this system with the paths of the selected tab' + #13#10 +
+                      '(e.g. ...\snaps -> ...\titles), see the page ''Populate settings''';
+  BtnPopulate.ShowHint := True;
+  BtnPopulate.OnClick := BtnPopulateClick;
+
+  //'Copy to...' next to 'Populate'
   BtnCopyTabs := TButton.Create(Self);
   BtnCopyTabs.Parent := TabPaths;
   BtnCopyTabs.Caption := 'Copy to...';
-  BtnCopyTabs.SetBounds(btnDeleteDefaultTab.Left + btnDeleteDefaultTab.Width + 6,
-                        btnDeleteDefaultTab.Top,
+  BtnCopyTabs.SetBounds(BtnPopulate.Left + BtnPopulate.Width + 6,
+                        BtnPopulate.Top,
                         TextW(BtnCopyTabs.Caption) + 16,
                         btnDeleteDefaultTab.Height);
   BtnCopyTabs.Hint := 'Copy the selected tab (or all tabs) of this system to other systems';
@@ -1246,6 +1270,44 @@ begin
   AddColumn('Path', 330);
   AddColumn('New path', 250);
   AddColumn('Status', 70);
+
+  //'Populate settings' page (global, saved with OK)
+  TabPopulate := TTabSheet.Create(Self);
+  TabPopulate.PageControl := pgMediaOptions;
+  TabPopulate.Caption := 'Populate settings';
+
+  Row := MakeRow(TabPopulate);
+  MakeLabel(Row, 'Folder of each tab, one per line as  Tab name=folder  (e.g. ScreenShots=snaps):');
+
+  MemPopMap := TMemo.Create(Self);
+  MemPopMap.Parent := TabPopulate;
+  MemPopMap.AlignWithMargins := True;
+  MemPopMap.Top := Row.Top + Row.Height + 1;
+  MemPopMap.Height := 170;
+  MemPopMap.Align := alTop;
+  MemPopMap.ScrollBars := ssVertical;
+  MemPopMap.WordWrap := False;
+
+  Row := MakeRow(TabPopulate);
+  MakeLabel(Row, 'Tab that gets all folders below:');
+  EdtPopAllTab := MakeEdit(Row, 200);
+
+  Row := MakeRow(TabPopulate);
+  MakeLabel(Row, 'Folders for this tab, one per line (in this order):');
+
+  Row := MakeRow(TabPopulate);
+  Row.Height := 26;
+  Row.Align := alBottom;
+  Lbl := MakeLabel(Row, '   Populate takes the paths of the selected tab that end with its folder and adds the ' +
+                        'matching folders to the other enabled tabs. Only existing folders are added.');
+  Lbl.Font.Color := clGrayText;
+
+  MemPopAll := TMemo.Create(Self);
+  MemPopAll.Parent := TabPopulate;
+  MemPopAll.AlignWithMargins := True;
+  MemPopAll.Align := alClient;
+  MemPopAll.ScrollBars := ssVertical;
+  MemPopAll.WordWrap := False;
 
   pgMediaOptions.OnChanging := PgMediaOptionsChanging;
   pgMediaOptions.OnChange := PgMediaOptionsChange;
@@ -1812,6 +1874,209 @@ begin
     if E.Kind = 1 then
       pgTabOptions.ActivePage := TabVideoConfig;
   end;
+end;
+
+{-----------------------------------------------------------------------------}
+{ Populate }
+
+const
+  PopSection = 'MediaPanelPopulate';
+  PopDefaultMap = 'ScreenShots=snaps|Titles=titles|Cart=carts|Box=boxes|Back=backs|MixImages=mix3images';
+  PopDefaultAllTab = 'Image Panel';
+  PopDefaultAll = 'snaps|titles|carts|boxes|backs|manuals';
+
+// the populate settings are global and live in the QuickPlay settings file
+// (lines separated by '|').
+procedure TFrmMediaPanelOptions.LoadPopulateSettings();
+var
+  Ini : TMemIniFile;
+begin
+  Ini := TMemIniFile.Create(MainFrm.Settings.Paths.SettingsFile);
+  try
+    MemPopMap.Lines.Text := StringReplace(Ini.ReadString(PopSection, 'Map', PopDefaultMap),
+                                          '|', #13#10, [rfReplaceAll]);
+    EdtPopAllTab.Text := Ini.ReadString(PopSection, 'AllTab', PopDefaultAllTab);
+    MemPopAll.Lines.Text := StringReplace(Ini.ReadString(PopSection, 'AllFolders', PopDefaultAll),
+                                          '|', #13#10, [rfReplaceAll]);
+  finally
+    FreeAndNil(Ini);
+  end;
+end;
+
+procedure TFrmMediaPanelOptions.SavePopulateSettings();
+var
+  Ini : TMemIniFile;
+
+  function Joined(Lines : TStrings) : String;
+  var
+    i : Integer;
+  begin
+    Result := '';
+    for i := 0 to Lines.Count-1 do
+      if Trim(Lines[i]) <> '' then
+      begin
+        if Result <> '' then
+          Result := Result + '|';
+        Result := Result + Trim(Lines[i]);
+      end;
+  end;
+
+begin
+  Ini := TMemIniFile.Create(MainFrm.Settings.Paths.SettingsFile);
+  try
+    Ini.WriteString(PopSection, 'Map', Joined(MemPopMap.Lines));
+    Ini.WriteString(PopSection, 'AllTab', Trim(EdtPopAllTab.Text));
+    Ini.WriteString(PopSection, 'AllFolders', Joined(MemPopAll.Lines));
+    Ini.UpdateFile();
+  finally
+    FreeAndNil(Ini);
+  end;
+end;
+
+// the folder assigned to a tab on the 'Populate settings' page ('' = none)
+function TFrmMediaPanelOptions.PopulateFolderOf(const TabName : String) : String;
+var
+  i, P : Integer;
+  L : String;
+begin
+  Result := '';
+  for i := 0 to MemPopMap.Lines.Count-1 do
+  begin
+    L := MemPopMap.Lines[i];
+    P := Pos('=', L);
+    if (P > 0) and SameText(Trim(Copy(L, 1, P-1)), Trim(TabName)) then
+    begin
+      Result := Trim(Copy(L, P+1, MaxInt));
+      Exit;
+    end;
+  end;
+end;
+
+// takes the paths of the selected tab that end with the tab's folder
+// (e.g. E:\emu media\NES\No-Intro\snaps for ScreenShots=snaps) and adds the
+// matching folders (E:\emu media\NES\No-Intro\titles, ...) to the other enabled
+// image/thumbnail tabs. The 'all folders' tab gets every folder of the list.
+// Existing paths stay, only existing folders are added.
+procedure TFrmMediaPanelOptions.BtnPopulateClick(Sender: TObject);
+var
+  Sys : TJMediaSystem;
+  SrcTab, aTab : TJMediaTab;
+  Data : PTabRec;
+  SrcName, SrcFolder, P, Cand : String;
+  Bases, Folders : TStringList;
+  i, t, f, b, Added, TabsChanged, Skipped : Integer;
+  TabAdded : Boolean;
+
+  function HasPath(Lst : TStrings; const aPath : String) : Boolean;
+  var
+    k : Integer;
+  begin
+    Result := False;
+    for k := 0 to Lst.Count-1 do
+      if SameText(ExcludeTrailingPathDelimiter(Trim(Lst[k])), aPath) then
+      begin
+        Result := True;
+        Exit;
+      end;
+  end;
+
+begin
+  if (MS = nil) or (MS.SystemCount = 0) or
+     (_SelectedSystem < 0) or (_SelectedSystem >= MS.SystemCount) then
+    Exit;
+
+  FlushCurrent();
+  Sys := MS.Systems[_SelectedSystem];
+
+  //the selected tab is the source
+  SrcName := '';
+  if (pgConfig.ActivePage = TabTabConfig) and (VTTabs.FocusedNode <> nil) then
+  begin
+    Data := VTTabs.GetNodeData(VTTabs.FocusedNode);
+    if Sys.IndexOf(Data^.Name) <> -1 then
+      SrcName := Data^.Name;
+  end;
+  if SrcName = '' then
+  begin
+    ShowMessage('Select a tab with paths first (e.g. ScreenShots).');
+    Exit;
+  end;
+  SrcTab := Sys.Tabs[Sys.IndexOf(SrcName)];
+
+  SrcFolder := PopulateFolderOf(SrcName);
+  if SrcFolder = '' then
+  begin
+    ShowMessage('No folder is set for the tab "' + SrcName + '" on the page ''Populate settings''.');
+    Exit;
+  end;
+
+  Bases := TStringList.Create;
+  Folders := TStringList.Create;
+  try
+    //the base folders: paths of the source tab that end with \<SrcFolder>
+    for i := 0 to SrcTab.Paths.Count-1 do
+    begin
+      P := ExcludeTrailingPathDelimiter(Trim(SrcTab.Paths[i]));
+      if SameText(ExtractFileName(P), SrcFolder) and (Bases.IndexOf(ExtractFilePath(P)) = -1) then
+        Bases.Add(ExtractFilePath(P));
+    end;
+    if Bases.Count = 0 then
+    begin
+      ShowMessage('No path of the tab "' + SrcName + '" ends with \' + SrcFolder + '.');
+      Exit;
+    end;
+
+    Added := 0;
+    TabsChanged := 0;
+    Skipped := 0;
+    for t := 0 to Sys.TabCount-1 do
+    begin
+      aTab := Sys.Tabs[t];
+      if (aTab = SrcTab) or (not aTab.Enabled) or
+         not (aTab.TabType in [jtabImages, jtabThumbnail]) then
+        Continue;
+
+      //which folders go into this tab
+      Folders.Clear;
+      if SameText(Trim(aTab.Caption), Trim(EdtPopAllTab.Text)) then
+      begin
+        for i := 0 to MemPopAll.Lines.Count-1 do
+          if Trim(MemPopAll.Lines[i]) <> '' then
+            Folders.Add(Trim(MemPopAll.Lines[i]));
+      end
+      else if PopulateFolderOf(aTab.Caption) <> '' then
+        Folders.Add(PopulateFolderOf(aTab.Caption));
+      if Folders.Count = 0 then
+        Continue;
+
+      TabAdded := False;
+      for f := 0 to Folders.Count-1 do
+        for b := 0 to Bases.Count-1 do
+        begin
+          Cand := Bases[b] + Folders[f];
+          if HasPath(aTab.Paths, Cand) then
+            Continue;
+          if PathMissing(Cand) then
+          begin
+            Inc(Skipped);
+            Continue;
+          end;
+          aTab.Paths.Add(Cand);
+          Inc(Added);
+          TabAdded := True;
+        end;
+      if TabAdded then
+        Inc(TabsChanged);
+    end;
+  finally
+    FreeAndNil(Folders);
+    FreeAndNil(Bases);
+  end;
+
+  RefreshSystemStatus(_SelectedSystem);
+  ReloadCurrentView();
+  ShowMessage(Format('%d paths added to %d tabs (%d folders do not exist and were skipped).' +
+    '  Press OK in this window to save.', [Added, TabsChanged, Skipped]));
 end;
 
 {-----------------------------------------------------------------------------}
