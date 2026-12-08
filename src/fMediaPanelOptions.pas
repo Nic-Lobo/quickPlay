@@ -186,6 +186,7 @@ type
     procedure PathListDrawItem(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
     procedure PathListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure PathListDblClick(Sender: TObject);
+    procedure FitPathListHeight(LB : TListBox);
     procedure TxtSysImageChange(Sender: TObject);
     procedure VTSystemsPaintText(Sender: TBaseVirtualTree; const TargetCanvas: TCanvas;
       Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType);
@@ -567,6 +568,10 @@ begin
     GrpFolderImg.ItemIndex := Integer(MS.DefaultFolderImg);
 
     VTSystems.RootNodeCount := MS.SystemCount;
+
+    //the font is final now: lines as high as the text (owner drawn lists)
+    FitPathListHeight(LstPaths);
+    FitPathListHeight(LstVideoPaths);
 
     VTTabs.NodeDataSize := SizeOf(TTabRec);
     VTTabs.RootNodeCount := MS.TabCount;
@@ -1462,6 +1467,15 @@ end;
 {-----------------------------------------------------------------------------}
 { path lists }
 
+// the owner drawn path lists don't adjust their line height to the font:
+// without this the text is cut off at the bottom and the focus rectangle
+// runs through the letters.
+procedure TFrmMediaPanelOptions.FitPathListHeight(LB : TListBox);
+begin
+  LB.Canvas.Font.Assign(LB.Font);
+  LB.ItemHeight := LB.Canvas.TextHeight('Wg') + 4;
+end;
+
 procedure TFrmMediaPanelOptions.PathListDrawItem(Control: TWinControl;
   Index: Integer; Rect: TRect; State: TOwnerDrawState);
 var
@@ -1488,7 +1502,8 @@ begin
   end;
   LB.Canvas.FillRect(Rect);
   SetBkMode(LB.Canvas.Handle, OPAQUE);
-  LB.Canvas.TextRect(Rect, Rect.Left + 2, Rect.Top + 1, S);
+  LB.Canvas.TextRect(Rect, Rect.Left + 2,
+    Rect.Top + (Rect.Bottom - Rect.Top - LB.Canvas.TextHeight(S)) div 2, S);
 end;
 
 procedure TFrmMediaPanelOptions.EditPathItem(LB : TListBox);
