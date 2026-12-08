@@ -71,6 +71,8 @@ Type
       _MediaBackColor : TColor;       //background around images and videos
       _MediaTextBackColor : TColor;   //background of the text fields
       _MediaTextFont : TFont;         //font of the text fields
+      _MediaIconBackColor : TColor;   //corner icons (manual, video) of image tabs
+      _MediaIconColor : TColor;
       _iSysInfoHeight : Integer;      //height of the system information text (0 = not set)
       _iMediaInfoHeight : Integer;    //height of the info text below images (0 = not set)
       _bRememberROM : boolean;  //remember the last selected ROM when closing and reopening.
@@ -197,6 +199,8 @@ Type
       Property MediaBackColor : TColor Read _MediaBackColor Write _MediaBackColor;
       Property MediaTextBackColor : TColor Read _MediaTextBackColor Write _MediaTextBackColor;
       Property MediaTextFont : TFont Read _MediaTextFont;
+      Property MediaIconBackColor : TColor Read _MediaIconBackColor Write _MediaIconBackColor;
+      Property MediaIconColor : TColor Read _MediaIconColor Write _MediaIconColor;
       Property SysInfoHeight : Integer Read _iSysInfoHeight Write _iSysInfoHeight;
       Property MediaInfoHeight : Integer Read _iMediaInfoHeight Write _iMediaInfoHeight;
       Procedure LoadMediaPanelSettings(Ini : TMemIniFile);
@@ -1510,6 +1514,8 @@ begin
 
   _MediaBackColor := TColor(Ini.ReadInteger('MediaPanel', 'BackColor', Integer(clBtnFace)));
   _MediaTextBackColor := TColor(Ini.ReadInteger('MediaPanel', 'TextBackColor', Integer(clWindow)));
+  _MediaIconBackColor := TColor(Ini.ReadInteger('MediaPanel', 'IconBackColor', Integer(clSilver)));
+  _MediaIconColor := TColor(Ini.ReadInteger('MediaPanel', 'IconColor', $00303030));
 
   _MediaTextFont.Name := Ini.ReadString('MediaPanel', 'TextFontName', 'Tahoma');
   _MediaTextFont.Size := Ini.ReadInteger('MediaPanel', 'TextFontSize', 8);
@@ -1532,6 +1538,8 @@ begin
 
   Ini.WriteInteger('MediaPanel', 'BackColor', Integer(_MediaBackColor));
   Ini.WriteInteger('MediaPanel', 'TextBackColor', Integer(_MediaTextBackColor));
+  Ini.WriteInteger('MediaPanel', 'IconBackColor', Integer(_MediaIconBackColor));
+  Ini.WriteInteger('MediaPanel', 'IconColor', Integer(_MediaIconColor));
 
   Ini.WriteString('MediaPanel', 'TextFontName', _MediaTextFont.Name);
   Ini.WriteInteger('MediaPanel', 'TextFontSize', _MediaTextFont.Size);

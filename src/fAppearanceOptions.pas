@@ -90,6 +90,11 @@ type
   private
     { Private declarations }
     _Trees : TObjectList;
+    //Media Panel page: colours of the corner icons (made at run time)
+    GrpMediaIcons : TGroupBox;
+    colMediaIconBack : TColorBox;
+    colMediaIcon : TColorBox;
+    procedure BuildMediaIconControls();
     procedure FontChange(Own: TComponent; Name, Size, Style: TLabel;
       Colour: TShape);
     Procedure LoadVTConfig(Index : Integer);
@@ -338,6 +343,7 @@ begin
 
   end; //end of WITH block
 
+  BuildMediaIconControls();
   LoadMediaPanel();
 
 end;
@@ -520,10 +526,49 @@ end;
 
 {-----------------------------------------------------------------------------}
 
+// 'Corner Icons' on the Media Panel page, right of the colours, below the hint:
+// background and symbol colour of the manual / video icons of image tabs.
+procedure TFrmAppearanceOptions.BuildMediaIconControls();
+
+  function AddColour(const aCaption : String; aTop : Integer) : TColorBox;
+  var
+    Lbl : TLabel;
+  begin
+    Lbl := TLabel.Create(Self);
+    Lbl.Parent := GrpMediaIcons;
+    Lbl.Caption := aCaption;
+    Lbl.Left := 9;
+    Lbl.Top := aTop + 7;
+
+    Result := TColorBox.Create(Self);
+    Result.Parent := GrpMediaIcons;
+    Result.Style := [cbStandardColors, cbExtendedColors, cbSystemColors, cbCustomColor];
+    Result.SetBounds(colMediaBack.Left, aTop, colMediaBack.Width, colMediaBack.Height);
+  end;
+
+begin
+  GrpMediaIcons := TGroupBox.Create(Self);
+  GrpMediaIcons.Parent := TabMediaPanel;
+  GrpMediaIcons.Caption := 'Corner Icons';
+  GrpMediaIcons.SetBounds(lblMediaHint.Left, GrpMediaFont.Top, GrpMediaColours.Width,
+                          colMediaTextBack.Top + colMediaTextBack.Height + colMediaBack.Top);
+
+  colMediaIconBack := AddColour('Background', colMediaBack.Top);
+  colMediaIconBack.Hint := 'Background of the manual / video icons in the corner of image tabs';
+  colMediaIconBack.ShowHint := True;
+  colMediaIcon := AddColour('Symbol', colMediaTextBack.Top);
+  colMediaIcon.Hint := 'Colour of the book / play symbol (and the frame) of the icons';
+  colMediaIcon.ShowHint := True;
+end;
+
+{-----------------------------------------------------------------------------}
+
 Procedure TFrmAppearanceOptions.LoadMediaPanel();
 begin
   colMediaBack.Selected := MainFrm.Settings.MediaBackColor;
   colMediaTextBack.Selected := MainFrm.Settings.MediaTextBackColor;
+  colMediaIconBack.Selected := MainFrm.Settings.MediaIconBackColor;
+  colMediaIcon.Selected := MainFrm.Settings.MediaIconColor;
   ShowMediaFont(MainFrm.Settings.MediaTextFont);
 end;
 
@@ -535,6 +580,8 @@ var
 begin
   MainFrm.Settings.MediaBackColor := colMediaBack.Selected;
   MainFrm.Settings.MediaTextBackColor := colMediaTextBack.Selected;
+  MainFrm.Settings.MediaIconBackColor := colMediaIconBack.Selected;
+  MainFrm.Settings.MediaIconColor := colMediaIcon.Selected;
 
   aFont := MainFrm.Settings.MediaTextFont;
   aFont.Name := lblMediaFontName.Caption;
@@ -566,6 +613,8 @@ var
 begin
   colMediaBack.Selected := clBtnFace;
   colMediaTextBack.Selected := clWindow;
+  colMediaIconBack.Selected := clSilver;
+  colMediaIcon.Selected := $00303030;
   aFont := TFont.Create;
   try
     aFont.Name := 'Tahoma';

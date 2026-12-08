@@ -21,6 +21,8 @@ type
     procedure Paint; override;
   public
     Kind : Integer;
+    BackColor : TColor;    //Appearance Options -> Media Panel -> Corner Icons
+    SymbolColor : TColor;
     constructor Create(AOwner : TComponent); override;
     property OnClick;
   end;
@@ -535,6 +537,14 @@ var
   end;
 
 begin
+  //colours from Appearance Options -> Media Panel
+  _IconManual.BackColor := MainFrm.Settings.MediaIconBackColor;
+  _IconManual.SymbolColor := MainFrm.Settings.MediaIconColor;
+  _IconVideo.BackColor := MainFrm.Settings.MediaIconBackColor;
+  _IconVideo.SymbolColor := MainFrm.Settings.MediaIconColor;
+  _IconManual.Invalidate;
+  _IconVideo.Invalidate;
+
   Sz := MulDiv(32, Screen.PixelsPerInch, 96);
   Gap := MulDiv(6, Screen.PixelsPerInch, 96);
   X := PanImageArea.ClientWidth - Gap;
@@ -733,11 +743,14 @@ begin
   ShowHint := True;
   Width := 32;
   Height := 32;
+  BackColor := clSilver;
+  SymbolColor := $00303030;
 end;
 
 {-----------------------------------------------------------------------------}
 
-// a dark square with a white symbol: a book (manual) or a play triangle (video)
+// a square in BackColor with a symbol in SymbolColor: a book (manual) or a
+// play triangle (video)
 procedure TJMediaIcon.Paint;
 var
   W, H, i : Integer;
@@ -757,16 +770,16 @@ begin
   H := ClientHeight;
 
   Canvas.Brush.Style := bsSolid;
-  Canvas.Brush.Color := $00303030;
-  Canvas.Pen.Color := clSilver;
+  Canvas.Brush.Color := BackColor;
+  Canvas.Pen.Color := SymbolColor;
   Canvas.Pen.Width := 1;
   Canvas.Rectangle(0, 0, W, H);
 
-  Canvas.Pen.Color := clWhite;
+  Canvas.Pen.Color := SymbolColor;
   if Kind = 1 then
   begin
     //play triangle
-    Canvas.Brush.Color := clWhite;
+    Canvas.Brush.Color := SymbolColor;
     Canvas.Polygon([Point(PX(0.38), PY(0.26)), Point(PX(0.38), PY(0.74)), Point(PX(0.76), PY(0.50))]);
   end
   else
