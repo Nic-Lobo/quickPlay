@@ -6439,7 +6439,19 @@ begin
         try
           ROM := GetToolROM();
           BuildToolContext(Tool.Parameters, ROM, Context);
-          Tool.RunTool(ROM, ToolList, Context);
+
+          //a tool that changes the lists: QuickPlay waits for its end and can't
+          //be used meanwhile, so it can't save its own lists over the tool's changes
+          if Tool.ReloadAfter then
+            Self.Enabled := False;
+          try
+            Tool.RunTool(ROM, ToolList, Context);
+          finally
+            Self.Enabled := True;
+          end;
+
+          if Tool.ReloadAfter then
+            RefreshAll();
         except
           on E : Exception do MessageDlg(E.Message, mtError, [mbOK], poMainFormCenter);
         end;

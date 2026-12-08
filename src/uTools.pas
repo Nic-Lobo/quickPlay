@@ -13,7 +13,9 @@ type
     _ToolStatedPath : String;
     _QPFolder : String;
     _ToolPathLoadedAsRelative : Boolean;
+    _ReloadAfter : Boolean;
 
+    procedure SetReloadAfter(Value : Boolean);
   public
     constructor Create;
     procedure Assign(InTool : TQPTool);
@@ -21,6 +23,9 @@ type
     procedure SaveIntoIni(var Ini : TMemIniFile);
 
     Property VarName : String read _VarName write _VarName;
+    //the tool changes QuickPlay's lists (eg ROMData.dat): QuickPlay waits for
+    //the tool to end and then reloads everything. Saved as ReloadAfterRun.
+    Property ReloadAfter : Boolean read _ReloadAfter write SetReloadAfter;
   end;
 
   PQPTool = ^TQPTool;
@@ -44,6 +49,16 @@ procedure TQPTool.Assign(InTool : TQPTool);
 begin
   inherited Assign(TQPExe(InTool));
   _VarName := InTool.VarName;
+  SetReloadAfter(InTool.ReloadAfter);
+end;
+
+{------------------------------------------------------------------------------}
+
+procedure TQPTool.SetReloadAfter(Value : Boolean);
+begin
+  _ReloadAfter := Value;
+  //reloading only makes sense once the tool is done
+  _WaitForEXEEnd := Value;
 end;
 
 {------------------------------------------------------------------------------}
@@ -74,6 +89,7 @@ begin
   _parameters := Ini.ReadString(SectionName, 'parameters', '');
   _CmdLine := Ini.ReadBool(SectionName, 'CmdLine', true);
   _VarName := Ini.ReadString(SectionName, 'VarName', '');
+  SetReloadAfter(Ini.ReadBool(SectionName, 'ReloadAfterRun', False));
    _IconIndex := -1;
    
   //media settings
@@ -119,6 +135,7 @@ begin
   Ini.WriteString(_Name, 'parameters', _parameters);
   Ini.WriteBool(_Name, 'CmdLine', _CmdLine);
   Ini.WriteString(_Name, 'VarName', _VarName);
+  Ini.WriteBool(_Name, 'ReloadAfterRun', _ReloadAfter);
 
   //Media Settings
   Ini.WriteBool(_Name, 'ShowExeTab', _ShowExeTab);

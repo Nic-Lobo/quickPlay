@@ -40,6 +40,7 @@ type
   private
     { Private declarations }
     _Tool : TQPTool;
+    ChkReloadAfter : TCheckBox;
   public
     { Public declarations }
     Property EditTool : TQPTool read _Tool;
@@ -71,6 +72,7 @@ begin
   ChkSupportsParam.Checked := _Tool.CmdLine;
   TxtVariable.Text := _Tool.VarName;
   TxtSpecialParam.Text := _Tool.Parameters;
+  ChkReloadAfter.Checked := _Tool.ReloadAfter;
 
   ChkLstCompress.Clear;
 
@@ -109,8 +111,39 @@ var
   InStrings : TStringList;
   i : Integer;
   CurExt : String;
+  Extra : Integer;
 begin
   pgToolOpt.ActivePageIndex := 0;
+
+  //option for tools that change QuickPlay's lists (created here, not in the .dfm)
+  ChkSupportsParam.Width := TxtVariable.Left + 60 - ChkSupportsParam.Left;
+  ChkReloadAfter := TCheckBox.Create(Self);
+  ChkReloadAfter.Parent := TabOptions;
+  ChkReloadAfter.Left := TxtVariable.Left + 80;
+  ChkReloadAfter.Top := ChkSupportsParam.Top;
+  ChkReloadAfter.Width := TxtSpecialParam.Left + TxtSpecialParam.Width - ChkReloadAfter.Left;
+  ChkReloadAfter.Height := ChkSupportsParam.Height;
+  ChkReloadAfter.Caption := 'Reload lists after tool ends';
+  ChkReloadAfter.Hint := 'For tools that change QuickPlay''s lists (eg ROMData.dat):' + #13#10 +
+    'QuickPlay waits for the tool to end and then reloads everything.';
+  ChkReloadAfter.ShowHint := True;
+
+  //the variables only used by the Tools sidebar; the dialog grows to fit them
+  Extra := 8 * (lblCompression.Height div 2);
+  lblParamVar.Caption := lblParamVar.Caption + #13#10#13#10 +
+    'Tools sidebar only (needs ''Supports Parameters''):' + #13#10 +
+    '%ROMDATA% - The selected list, relative to the data folder.' + #13#10 +
+    '%ROMDATADIR% - The full path of the selected list.' + #13#10 +
+    '%GAMENAME% - The name of the selected game.' + #13#10 +
+    '%GOODMERGECOMPAT% - 1 if the list uses GoodMerge compatibility, else 0.' + #13#10 +
+    '%MEDIADIR:tab% - Folder of the image the media tab ''tab'' shows first.';
+  lblParamVar.Height := lblParamVar.Height + Extra;
+  lblCompression.Top := lblCompression.Top + Extra;
+  ChkLstCompress.Top := ChkLstCompress.Top + Extra;
+  pgToolOpt.Height := pgToolOpt.Height + Extra;
+  BtnOK.Top := BtnOK.Top + Extra;
+  BtnCancel.Top := BtnCancel.Top + Extra;
+  Self.ClientHeight := Self.ClientHeight + Extra;
   
   _Tool := TQPTool.Create;
 
@@ -182,6 +215,7 @@ begin
   _Tool.HomePage := TxtHomepage.Text;
   _Tool.CmdLine := ChkSupportsParam.Checked;
   _Tool.Parameters := TxtSpecialParam.Text;
+  _Tool.ReloadAfter := ChkReloadAfter.Checked;
 
   if (ChkSupportsParam.Checked) and (TxtVariable.Text <> '') then
     if (Pos(' ', TxtVariable.Text) = 0 ) then
