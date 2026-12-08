@@ -14,6 +14,7 @@ type
     _QPFolder : String;
     _ToolPathLoadedAsRelative : Boolean;
     _ReloadAfter : Boolean;
+    _IsSeparator : Boolean;
 
     procedure SetReloadAfter(Value : Boolean);
   public
@@ -26,6 +27,9 @@ type
     //the tool changes QuickPlay's lists (eg ROMData.dat): QuickPlay waits for
     //the tool to end and then reloads everything. Saved as ReloadAfterRun.
     Property ReloadAfter : Boolean read _ReloadAfter write SetReloadAfter;
+    //a separator line in the Tools sidebar, not a tool. Saved as Separator=1;
+    //a tool whose name is made only of '-' counts as a separator, too.
+    Property IsSeparator : Boolean read _IsSeparator write _IsSeparator;
   end;
 
   PQPTool = ^TQPTool;
@@ -50,6 +54,7 @@ begin
   inherited Assign(TQPExe(InTool));
   _VarName := InTool.VarName;
   SetReloadAfter(InTool.ReloadAfter);
+  _IsSeparator := InTool.IsSeparator;
 end;
 
 {------------------------------------------------------------------------------}
@@ -75,8 +80,8 @@ begin
   //a path is relative to the QP folder only if it has no drive and doesn't
   //start with \ . (ExtractRelativePath returns a path on another drive
   //unchanged, so 'C:\Windows\explorer.exe' used to become 'E:\QP\C:\Windows\...')
-  _ToolPathLoadedAsRelative := (ExtractFileDrive(_ToolStatedPath) = '') and
-    ( (_ToolStatedPath = '') or (_ToolStatedPath[1] <> '\') );
+  _ToolPathLoadedAsRelative := (_ToolStatedPath <> '') and
+    (ExtractFileDrive(_ToolStatedPath) = '') and (_ToolStatedPath[1] <> '\');
   _path := _ToolStatedPath;
   if _ToolPathLoadedAsRelative then
   begin
@@ -90,6 +95,8 @@ begin
   _CmdLine := Ini.ReadBool(SectionName, 'CmdLine', true);
   _VarName := Ini.ReadString(SectionName, 'VarName', '');
   SetReloadAfter(Ini.ReadBool(SectionName, 'ReloadAfterRun', False));
+  _IsSeparator := Ini.ReadBool(SectionName, 'Separator', False) or
+    ( (SectionName <> '') and (StringReplace(SectionName, '-', '', [rfReplaceAll]) = '') );
    _IconIndex := -1;
    
   //media settings
@@ -119,7 +126,8 @@ var
   CompStream : TMemoryStream;
 begin
   //check that the emulator has a valid name AND a valid Path
-  if (_Name = '') or (_Path = '') then
+  //a separator has no path
+  if (_Name = '') or ((_Path = '') and not _IsSeparator) then
     exit;
   Ini.EraseSection(_Name);
   Ini.WriteString(_Name, 'Version', _Version);
@@ -136,6 +144,8 @@ begin
   Ini.WriteBool(_Name, 'CmdLine', _CmdLine);
   Ini.WriteString(_Name, 'VarName', _VarName);
   Ini.WriteBool(_Name, 'ReloadAfterRun', _ReloadAfter);
+  if _IsSeparator then
+    Ini.WriteBool(_Name, 'Separator', True);
 
   //Media Settings
   Ini.WriteBool(_Name, 'ShowExeTab', _ShowExeTab);

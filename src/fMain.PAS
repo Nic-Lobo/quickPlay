@@ -645,6 +645,13 @@ type
     function SelectedQPDir() : TQPDir;
     function GetToolROM() : TQPROM;
     procedure BuildToolContext(const ToolParams : String; ROM : TQPROM; Context : TStrings);
+    procedure SetupToolSidebar();
+    procedure ToolMoveUp(Sender : TObject);
+    procedure ToolMoveDown(Sender : TObject);
+    procedure ToolInsertSeparator(Sender : TObject);
+    procedure MoveTool(Delta : Integer);
+    procedure FocusToolIndex(Index : Integer);
+    procedure vtToolsKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     function SelectedTxtFile():String;
     function GetSplitDirVert: Integer;
     function GetSplitDirHorz: Integer;
@@ -1536,7 +1543,7 @@ begin
     SendTo1.Clear;
     if VTROMS.GetNodeLevel(VTROMS.FocusedNode) = 0 then
       for i := 0 to ToolList.Count-1 do
-        if ToolList[i].CmdLine then
+        if ToolList[i].CmdLine and not ToolList[i].IsSeparator then
         begin
           NewItem := TMenuItem.Create(SendTo1);
           NewItem.Caption := ToolList[i].Name;
@@ -4629,6 +4636,7 @@ begin
   VTDir.NodeDataSize := SizeOf(Pointer);
   VTEmus.NodeDataSize := SizeOf(Pointer);
   vtTools.NodeDataSize := SizeOf(Pointer);
+  SetupToolSidebar();
   VTSearches.NodeDataSize := SizeOf(Pointer);
 
   ChangeLayout();
@@ -6431,6 +6439,9 @@ begin
   if (HitNode <> nil) and (not (hiOnItemButton in Hit.HitPositions)) then
   begin
     Tool := TQPTool(GetObject(VTTools, HitNode));
+    //a separator line does nothing
+    if Tool.IsSeparator then
+      exit;
     if FileExists(Tool.Path) then
     begin
       //the tool gets the selected list and game (if any) as context for its parameters
@@ -6481,7 +6492,13 @@ procedure TMainFrm.vtToolsGetText(Sender: TBaseVirtualTree;
   var CellText: string);
 begin
   if Node <> nil then
-    CellText := TQPTool(GetObject(Sender, Node)).Name;
+  begin
+    if TQPTool(GetObject(Sender, Node)).IsSeparator then
+      //a line of dashes about as wide as the sidebar
+      CellText := StringOfChar('-', Max(5, (vtTools.ClientWidth - 40) div 5))
+    else
+      CellText := TQPTool(GetObject(Sender, Node)).Name;
+  end;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -6546,10 +6563,173 @@ end;
 
 {-----------------------------------------------------------------------------}
 
+procedure TMainFrm.SetupToolSidebar();
+
+  function AddButton(const Caption, Hint : String; LeftPos : Integer; Handler : TNotifyEvent) : TButton;
+  begin
+    Result := TButton.Create(Self);
+    Result.Parent := ToolBarTools;
+    Result.Left := LeftPos;   //behind the existing buttons
+    Result.Width := ToolBarTools.ButtonWidth;
+    Result.Height := ToolBarTools.ButtonHeight;
+    Result.Caption := Caption;
+    Result.Hint := Hint;
+    Result.ShowHint := True;
+    Result.TabStop := False;
+    Result.OnClick := Handler;
+  end;
+
+  procedure AddMenu(const Caption : String; Handler : TNotifyEvent);
+  var
+    Item : TMenuItem;
+  begin
+    Item := TMenuItem.Create(Self);
+    Item.Caption := Caption;
+    Item.OnClick := Handler;
+    PopupTools.Items.Add(Item);
+  end;
+
+var
+  Btn : TButton;
+begin
+  //the Tools sidebar shows the tools in their own order (as in Tools.ini)
+  //instead of alphabetically; they can be moved and separated by lines.
+  //Created here instead of in the .dfm.
+  vtTools.TreeOptions.AutoOptions := vtTools.TreeOptions.AutoOptions - [toAutoSort];
+  vtTools.OnKeyDown := vtToolsKeyDown;
+
+  Btn := AddButton(#$25B2, 'Move tool up (Ctrl+Up)', 1000, ToolMoveUp);
+  Btn.Font.Name := 'Segoe UI Symbol';
+  Btn := AddButton(#$25BC, 'Move tool down (Ctrl+Down)', 1001, ToolMoveDown);
+  Btn.Font.Name := 'Segoe UI Symbol';
+  AddButton(#$2014, 'Insert separator line below', 1002, ToolInsertSeparator);
+
+  AddMenu('-', nil);
+  AddMenu('Move &Up' + #9 + 'Ctrl+Up', ToolMoveUp);
+  AddMenu('Move &Down' + #9 + 'Ctrl+Down', ToolMoveDown);
+  AddMenu('Insert &Separator', ToolInsertSeparator);
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.ToolMoveUp(Sender : TObject);
+begin
+  MoveTool(-1);
+end;
+
+procedure TMainFrm.ToolMoveDown(Sender : TObject);
+begin
+  MoveTool(1);
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.MoveTool(Delta : Integer);
+var
+  OldIndex, NewIndex : Integer;
+begin
+  //the order of the tools is the order in Tools.ini
+  if vtTools.FocusedNode = nil then
+    exit;
+  OldIndex := ToolList.IndexOf(TQPTool(GetObject(vtTools, vtTools.FocusedNode)));
+  NewIndex := OldIndex + Delta;
+  if (OldIndex < 0) or (NewIndex < 0) or (NewIndex >= ToolList.Count) then
+    exit;
+
+  ToolList.Move(OldIndex, NewIndex);
+  ToolList.SaveToFile();
+  InitToolTree();
+  FocusToolIndex(NewIndex);
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.ToolInsertSeparator(Sender : TObject);
+var
+  Sep : TQPTool;
+  NewName : String;
+  Index, n, i : Integer;
+  Used : Boolean;
+begin
+  //section names in Tools.ini must be unique
+  n := 0;
+  repeat
+    Inc(n);
+    NewName := 'Separator ' + IntToStr(n);
+    Used := False;
+    for i := 0 to ToolList.Count-1 do
+      if CompareText(ToolList[i].Name, NewName) = 0 then
+        Used := True;
+  until not Used;
+
+  Sep := TQPTool.Create;
+  Sep.Name := NewName;
+  Sep.IsSeparator := True;
+  Sep.CmdLine := False;
+  Sep.Parameters := '';
+
+  //below the selected tool, else at the end
+  Index := ToolList.Count;
+  if vtTools.FocusedNode <> nil then
+    Index := ToolList.IndexOf(TQPTool(GetObject(vtTools, vtTools.FocusedNode))) + 1;
+  if (Index <= 0) or (Index > ToolList.Count) then
+    Index := ToolList.Count;
+
+  ToolList.Insert(Index, Sep);
+  ToolList.SaveToFile();
+  InitToolTree();
+  FocusToolIndex(Index);
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.FocusToolIndex(Index : Integer);
+var
+  aNode : PVirtualNode;
+begin
+  aNode := vtTools.GetFirst;
+  while (aNode <> nil) and (Integer(aNode.Index) <> Index) do
+    aNode := vtTools.GetNextSibling(aNode);
+  if aNode <> nil then
+  begin
+    vtTools.ClearSelection;
+    vtTools.FocusedNode := aNode;
+    vtTools.Selected[aNode] := True;
+    vtTools.ScrollIntoView(aNode, False);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.vtToolsKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  //Ctrl+Up / Ctrl+Down move the selected tool
+  if ssCtrl in Shift then
+    case Key of
+      VK_UP :
+      begin
+        MoveTool(-1);
+        Key := 0;
+      end;
+      VK_DOWN :
+      begin
+        MoveTool(1);
+        Key := 0;
+      end;
+    end;
+end;
+
+{-----------------------------------------------------------------------------}
+
 procedure TMainFrm.ActUtilityEditExecute(Sender: TObject);
 var
   FrmTool : TFrmToolCfg;
 begin
+  //a separator line has nothing to edit
+  if (VTTools.FocusedNode <> nil) and
+     TQPTool(GetObject(VTTools, VTTools.FocusedNode)).IsSeparator then
+    exit;
+
   if VTTools.FocusedNode <> nil then
   begin
     VTTools.BeginUpdate;
