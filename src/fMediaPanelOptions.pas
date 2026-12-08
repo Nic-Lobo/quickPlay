@@ -170,6 +170,7 @@ type
     LvPaths : TListView;
     BtnCopyTabs, BtnCopyFrom : TButton;
     procedure BuildEditorControls();
+    procedure FitGeneralPage();
     function MakeRow(aParent : TWinControl) : TPanel;
     function MakeLabel(aParent : TWinControl; const aCaption : String) : TLabel;
     function MakeEdit(aParent : TWinControl; aWidth : Integer) : TEdit;
@@ -573,8 +574,33 @@ end;
 
 {-----------------------------------------------------------------------------}
 
+procedure TFrmMediaPanelOptions.FitGeneralPage();
+var
+  Bottom : Integer;
+
+  procedure Fit(aControl : TControl);
+  begin
+    if Bottom - aControl.Top > 100 then
+      aControl.Height := Bottom - aControl.Top;
+  end;
+
+begin
+  pgMediaOptions.HandleNeeded;
+  Bottom := TabGeneral.ClientHeight - MulDiv(8, Screen.PixelsPerInch, 96);
+  Fit(VTSystems);
+  Fit(VTTabs);
+  Fit(pgConfig);
+end;
+
+{-----------------------------------------------------------------------------}
+
 procedure TFrmMediaPanelOptions.FormShow(Sender: TObject);
 begin
+  //the system list, the tab list and the configuration pages end a little
+  //above the bottom of the page, whatever its real height is (it depends on
+  //the Windows font scaling) - otherwise the last systems can't be reached
+  FitGeneralPage();
+
   if MS <> nil then
   begin
     //set the configuration options.
