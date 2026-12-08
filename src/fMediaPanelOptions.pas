@@ -1296,9 +1296,9 @@ begin
   MakeLabel(Row, 'Folders for this tab, one per line (in this order):');
 
   Row := MakeRow(TabPopulate);
-  Row.Height := 26;
+  Row.Height := 46;
   Row.Align := alBottom;
-  Lbl := MakeLabel(Row, '   Populate takes the paths of the selected tab that end with its folder and adds the ' +
+  Lbl := MakeLabel(Row, 'Populate takes the paths of the selected tab that end with its folder and adds the' + #13#10 +
                         'matching folders to the other enabled tabs. Only existing folders are added.');
   Lbl.Font.Color := clGrayText;
 
@@ -1470,11 +1470,25 @@ var
 begin
   LB := Control as TListBox;
   S := LB.Items[Index];
-  //the colours for a selected line are already set
-  if not (odSelected in State) and PathMissing(S) then
-    LB.Canvas.Font.Color := clRed;
+  //set all colours ourselves and draw the text opaque, so a selected line is
+  //not drawn twice over itself (that made the text look blurred/bold)
+  LB.Canvas.Brush.Style := bsSolid;
+  if odSelected in State then
+  begin
+    LB.Canvas.Brush.Color := clHighlight;
+    LB.Canvas.Font.Color := clHighlightText;
+  end
+  else
+  begin
+    LB.Canvas.Brush.Color := LB.Color;
+    if PathMissing(S) then
+      LB.Canvas.Font.Color := clRed
+    else
+      LB.Canvas.Font.Color := LB.Font.Color;
+  end;
   LB.Canvas.FillRect(Rect);
-  LB.Canvas.TextOut(Rect.Left + 2, Rect.Top + 1, S);
+  SetBkMode(LB.Canvas.Handle, OPAQUE);
+  LB.Canvas.TextRect(Rect, Rect.Left + 2, Rect.Top + 1, S);
 end;
 
 procedure TFrmMediaPanelOptions.EditPathItem(LB : TListBox);
