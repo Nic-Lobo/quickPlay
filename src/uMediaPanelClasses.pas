@@ -61,6 +61,7 @@ type
     procedure CreateDefaultTabFile(aFile : TFileName);
     procedure DeleteDefaultTab(Index : Integer);
     procedure PopulateTab(ActiveTab : Integer; TabIndex : Integer);
+    procedure PopulateIcons(aSystem : TJMediaSystem; TabIndex : Integer; aPage : TTabSheet);
     procedure LoadTabs();
     procedure SaveTabs();
 
@@ -657,6 +658,40 @@ end;
 
 {-----------------------------------------------------------------------------}
 
+// image tabs: icons in the top right corner when the game has a manual or a
+// video.  Manuals are looked for in every path of the system's tabs that ends
+// with \manuals (as 'Populate' sets them up).  Only the folder names are put
+// together here; the image tab looks for the files after the tab's icon delay.
+procedure TJMediaSearch.PopulateIcons(aSystem : TJMediaSystem; TabIndex : Integer; aPage : TTabSheet);
+var
+  i, j : Integer;
+  Dirs : TStringList;
+  Dir : String;
+  aTab : TJMediaTab;
+begin
+  if (aPage = nil) or (aPage.ControlCount = 0) or
+     not (aPage.Controls[0] is TtabImageViewer) then
+    Exit;
+  aTab := aSystem.Tabs[TabIndex];
+
+  Dirs := TStringList.Create;
+  try
+    for i := 0 to aSystem.TabCount-1 do
+      for j := 0 to aSystem.Tabs[i].Paths.Count-1 do
+      begin
+        Dir := ExcludeTrailingPathDelimiter(Trim(aSystem.Tabs[i].Paths[j]));
+        if SameText(ExtractFileName(Dir), 'manuals') and (Dirs.IndexOf(Dir) = -1) then
+          Dirs.Add(Dir);
+      end;
+
+    TtabImageViewer(aPage.Controls[0]).SetIcons(Dirs, aTab.IconManual, aTab.IconVideo, aTab.IconDelay);
+  finally
+    FreeAndNil(Dirs);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
 procedure TJMediaSearch.PopulateTab(ActiveTab : Integer; TabIndex : Integer);
 var
   SystemIndex : Integer;
@@ -688,6 +723,7 @@ begin
     begin
       TJMediaSystem(_Systems[SystemIndex]).Tabs[TabIndex].PopulateTab(_pgc.Pages[ActiveTab], _CacheROM, Self._CfgDir);
       PopulateInfoText(TJMediaSystem(_Systems[SystemIndex]), TabIndex, _pgc.Pages[ActiveTab]);
+      PopulateIcons(TJMediaSystem(_Systems[SystemIndex]), TabIndex, _pgc.Pages[ActiveTab]);
     end;
 
   end;

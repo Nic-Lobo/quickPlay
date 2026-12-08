@@ -48,7 +48,8 @@ uses JCLStrings;
 
 // The video folders of a tab live in the system's -CFG section as
 // VideoPaths<n>, like the InfoTab<n> keys, so the binary tab stream format is
-// unchanged.  (Delay and sound are global settings; old VideoDelay<n> and
+// unchanged.  The same for the corner icons: IconManual<n>, IconVideo<n>,
+// IconDelay<n> (only stored when they differ from on/on/1000 ms).  (Delay and sound are global settings; old VideoDelay<n> and
 // VideoSound<n> keys are removed the next time the config is saved.)
 procedure LoadVideoSettings(Ini : TMemIniFile; const cfgSection, TabKey : String; aTab : TJMediaTab);
 var
@@ -67,6 +68,13 @@ begin
   finally
     FreeAndNil(tmpList);
   end;
+
+  //icons in the corner of image tabs for a manual / a video of the game
+  aTab.IconManual := Ini.ReadBool(cfgSection, 'IconManual' + TabKey, True);
+  aTab.IconVideo := Ini.ReadBool(cfgSection, 'IconVideo' + TabKey, True);
+  aTab.IconDelay := Ini.ReadInteger(cfgSection, 'IconDelay' + TabKey, 1000);
+  if aTab.IconDelay < 0 then
+    aTab.IconDelay := 0;
 end;
 
 procedure SaveVideoSettings(Ini : TMemIniFile; const cfgSection, TabKey : String; aTab : TJMediaTab);
@@ -74,6 +82,14 @@ var
   i : Integer;
   Joined : String;
 begin
+  //the icon settings (only written when they differ from the defaults)
+  if not aTab.IconManual then
+    Ini.WriteBool(cfgSection, 'IconManual' + TabKey, False);
+  if not aTab.IconVideo then
+    Ini.WriteBool(cfgSection, 'IconVideo' + TabKey, False);
+  if aTab.IconDelay <> 1000 then
+    Ini.WriteInteger(cfgSection, 'IconDelay' + TabKey, aTab.IconDelay);
+
   if aTab.VideoPaths.Count = 0 then
     Exit;
   //'|' can't be part of a Windows path, so it's a safe separator.
@@ -278,7 +294,8 @@ begin
   try
     Ini.ReadSection(cfgSection, keyNames);
     for i := 0 to keyNames.Count-1 do
-      if (Pos('InfoTab', keyNames[i]) = 1) or (Pos('Video', keyNames[i]) = 1) then
+      if (Pos('InfoTab', keyNames[i]) = 1) or (Pos('Video', keyNames[i]) = 1) or
+         (Pos('Icon', keyNames[i]) = 1) then
         Ini.DeleteKey(cfgSection, keyNames[i]);
   finally
     FreeAndNil(keyNames);

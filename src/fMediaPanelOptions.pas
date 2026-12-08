@@ -160,6 +160,10 @@ type
     MemPopMap, MemPopAll : TMemo;
     EdtPopAllTab : TEdit;
     BtnPopulate : TButton;
+    //'Icons' page of image tabs (made at run time)
+    TabIconConfig : TTabSheet;
+    ChkIconManual, ChkIconVideo : TCheckBox;
+    TxtIconDelay : TSpinEdit;
     EdtOvFilter, EdtOvFind, EdtOvReplace : TEdit;
     ChkOvMissing, ChkOvEnabled, ChkOvIgnoreCase : TCheckBox;
     LblOvCount : TLabel;
@@ -328,6 +332,10 @@ begin
 
       LstVideoPaths.Clear;
 
+      ChkIconManual.Checked := True;
+      ChkIconVideo.Checked := True;
+      TxtIconDelay.Value := 1000;
+
       updateTextFont(MediaTab.TextOpt);
     end;
   end
@@ -371,6 +379,10 @@ begin
 
       LstVideoPaths.Clear;
       LstVideoPaths.Items.AddStrings(MediaTab.VideoPaths);
+
+      ChkIconManual.Checked := MediaTab.IconManual;
+      ChkIconVideo.Checked := MediaTab.IconVideo;
+      TxtIconDelay.Value := MediaTab.IconDelay;
 
       updateTextFont(MediaTab.TextOpt);
     end;
@@ -419,6 +431,10 @@ begin
 
   MediaTab.VideoPaths.Clear;
   MediaTab.VideoPaths.AddStrings(LstVideoPaths.Items);
+
+  MediaTab.IconManual := ChkIconManual.Checked;
+  MediaTab.IconVideo := ChkIconVideo.Checked;
+  MediaTab.IconDelay := TxtIconDelay.Value;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -1186,6 +1202,42 @@ begin
   VTSystems.Hint := 'Red = the system image or a path of an enabled tab does not exist' + #13#10 +
                     'Blue = an enabled image/thumbnail tab has no paths';
   VTSystems.ShowHint := True;
+
+  //'Icons' page of the tab options: icons in the top right corner of image
+  //tabs when the game has a manual / a video
+  TabIconConfig := TTabSheet.Create(Self);
+  TabIconConfig.PageControl := pgTabOptions;
+  TabIconConfig.Caption := 'Icons';
+
+  Row := MakeRow(TabIconConfig);
+  ChkIconManual := MakeCheck(Row, 'Show an icon when the game has a manual (a click opens it)', nil);
+  Row := MakeRow(TabIconConfig);
+  ChkIconVideo := MakeCheck(Row, 'Show an icon when the game has a video (a click plays it)', nil);
+  Row := MakeRow(TabIconConfig);
+  MakeLabel(Row, 'Show the icons after');
+  Inc(_Seq);
+  TxtIconDelay := TSpinEdit.Create(Self);
+  TxtIconDelay.Parent := Row;
+  TxtIconDelay.Left := 2000 + _Seq * 50;
+  TxtIconDelay.Width := 80;
+  TxtIconDelay.MinValue := 0;
+  TxtIconDelay.MaxValue := 10000;
+  TxtIconDelay.Increment := 100;
+  TxtIconDelay.AlignWithMargins := True;
+  TxtIconDelay.Margins.Left := 8;
+  TxtIconDelay.Margins.Top := 6;
+  TxtIconDelay.Margins.Bottom := 6;
+  TxtIconDelay.Align := alLeft;
+  TxtIconDelay.Value := 1000;
+  TxtIconDelay.Hint := 'Wait this long after a game is selected, so scrolling through' + #13#10 +
+                       'the list isn''t slowed down by looking for the files';
+  TxtIconDelay.ShowHint := True;
+  MakeLabel(Row, 'ms');
+  Row := MakeRow(TabIconConfig);
+  Row.Height := 52;
+  Lbl := MakeLabel(Row, 'Manuals are looked for in the ''manuals'' folders of all tabs of the system' + #13#10 +
+                        '(e.g. ...\manuals\sf2.pdf), videos in the folders on the ''Video'' page.');
+  Lbl.WordWrap := True;
 
   //'Populate' next to the tab buttons
   BtnPopulate := TButton.Create(Self);
@@ -2147,6 +2199,9 @@ begin
   DstTab.ThumbOpt := SrcTab.ThumbOpt;
   DstTab.ImageOpt := SrcTab.ImageOpt;
   DstTab.TextOpt.Assign(SrcTab.TextOpt);
+  DstTab.IconManual := SrcTab.IconManual;
+  DstTab.IconVideo := SrcTab.IconVideo;
+  DstTab.IconDelay := SrcTab.IconDelay;
 end;
 
 //"Copy only settings" and "Replace ..." can not be used together
