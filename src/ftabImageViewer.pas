@@ -458,14 +458,17 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-// the first file in Dirs that matches the game (a video file if VideosOnly)
+// the file in Dirs that matches the game.  VideosOnly: the first video file.
+// Otherwise (manuals) the best one of all: a PDF first, then other files
+// (eg .cbz, pictures), .txt and .ini only if there's nothing else.
 function TtabImageViewer.FindIn(Dirs : TStrings; VideosOnly : Boolean) : String;
 var
-  i : Integer;
-  Dir : String;
+  i, Rank, BestRank : Integer;
+  Dir, Ext : String;
   SR : TSearchRec;
 begin
   Result := '';
+  BestRank := MaxInt;
   if _SearchFilter = '' then
     Exit;
   for i := 0 to Dirs.Count-1 do
@@ -479,11 +482,32 @@ begin
     if SysUtils.FindFirst(Dir + _SearchFilter, faAnyFile, SR) = 0 then
     try
       repeat
-        if ((SR.Attr and faDirectory) = 0) and
-           ((not VideosOnly) or uVideoPlayer.IsVideoFile(SR.Name)) then
+        if (SR.Attr and faDirectory) <> 0 then
+          Continue;
+        if VideosOnly then
         begin
-          Result := Dir + SR.Name;
-          Exit;
+          if uVideoPlayer.IsVideoFile(SR.Name) then
+          begin
+            Result := Dir + SR.Name;
+            Exit;
+          end;
+        end
+        else
+        begin
+          Ext := LowerCase(ExtractFileExt(SR.Name));
+          if Ext = '.pdf' then
+            Rank := 0
+          else if (Ext = '.txt') or (Ext = '.ini') then
+            Rank := 2
+          else
+            Rank := 1;
+          if Rank < BestRank then
+          begin
+            BestRank := Rank;
+            Result := Dir + SR.Name;
+            if Rank = 0 then
+              Exit; //a PDF: can't get better
+          end;
         end;
       until SysUtils.FindNext(SR) <> 0;
     finally
