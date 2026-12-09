@@ -15,6 +15,8 @@ type
     _ToolPathLoadedAsRelative : Boolean;
     _ReloadAfter : Boolean;
     _IsSeparator : Boolean;
+    _Hotkey : String;
+    _HotkeyCloses : String;
 
     procedure SetReloadAfter(Value : Boolean);
   public
@@ -30,6 +32,11 @@ type
     //a separator line in the Tools sidebar, not a tool. Saved as Separator=1;
     //a tool whose name is made only of '-' counts as a separator, too.
     Property IsSeparator : Boolean read _IsSeparator write _IsSeparator;
+    //key that starts the tool in QuickPlay, eg 'F11' ('' = none). Saved as Hotkey.
+    Property Hotkey : String read _Hotkey write _Hotkey;
+    //process name (eg 'ES-DE'): while it runs, the same key closes it from
+    //anywhere. Saved as HotkeyCloses (only in Tools.ini, not in the dialog).
+    Property HotkeyCloses : String read _HotkeyCloses write _HotkeyCloses;
   end;
 
   PQPTool = ^TQPTool;
@@ -55,6 +62,8 @@ begin
   _VarName := InTool.VarName;
   SetReloadAfter(InTool.ReloadAfter);
   _IsSeparator := InTool.IsSeparator;
+  _Hotkey := InTool.Hotkey;
+  _HotkeyCloses := InTool.HotkeyCloses;
 end;
 
 {------------------------------------------------------------------------------}
@@ -95,6 +104,8 @@ begin
   _CmdLine := Ini.ReadBool(SectionName, 'CmdLine', true);
   _VarName := Ini.ReadString(SectionName, 'VarName', '');
   SetReloadAfter(Ini.ReadBool(SectionName, 'ReloadAfterRun', False));
+  _Hotkey := Ini.ReadString(SectionName, 'Hotkey', '');
+  _HotkeyCloses := Ini.ReadString(SectionName, 'HotkeyCloses', '');
   _IsSeparator := Ini.ReadBool(SectionName, 'Separator', False) or
     ( (SectionName <> '') and (StringReplace(SectionName, '-', '', [rfReplaceAll]) = '') );
    _IconIndex := -1;
@@ -146,6 +157,10 @@ begin
   Ini.WriteBool(_Name, 'ReloadAfterRun', _ReloadAfter);
   if _IsSeparator then
     Ini.WriteBool(_Name, 'Separator', True);
+  if _Hotkey <> '' then
+    Ini.WriteString(_Name, 'Hotkey', _Hotkey);
+  if _HotkeyCloses <> '' then
+    Ini.WriteString(_Name, 'HotkeyCloses', _HotkeyCloses);
 
   //Media Settings
   Ini.WriteBool(_Name, 'ShowExeTab', _ShowExeTab);

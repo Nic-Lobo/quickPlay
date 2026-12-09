@@ -69,7 +69,7 @@ uses Windows, Classes, SysUtils, Graphics, Controls, Forms,
      VirtualTrees, VirtualTrees.Types, uVTHeaderFix, uSettings, JvComponent, Messages,
      JvTrayIcon, JvDragDrop, JvAppInst, ToolWin,
      uQPDir, uRomList, uEmuList, uRom, uEmu, uJCompression, ujprocesses,
-     uToolList, uMediaPanelClasses,uMediaTabClass, uQPMiscTypes, JvComponentBase,
+     uToolList, uTools, uMediaPanelClasses,uMediaTabClass, uQPMiscTypes, JvComponentBase,
      fjWinFontForm, uVersionCheckThread, uXInputPad;
 
 const
@@ -591,6 +591,13 @@ type
 
     _ShowUpdateCheckErrors : Boolean;
 
+    //a tool started with its hotkey can be closed with the same key (see StartHotkeyClose)
+    _HotkeyCloseProc : String;
+    _HotkeyRegistered : Boolean;
+    _HotkeySeen : Boolean;
+    _HotkeyWaited : Integer;
+    _HotkeyTimer : TTimer;
+
     //goodmerge variables
     _GoodMergeCompat : Boolean;
 	  _GoodMergeEXCL : Boolean;
@@ -647,6 +654,14 @@ type
     procedure BuildToolContext(const ToolParams : String; ROM : TQPROM; Context : TStrings);
     procedure SetupToolSidebar();
     procedure AddToolBarDividers(TB : TToolBar);
+    procedure RunToolWithContext(Tool : TQPTool);
+    procedure RunHotkeyTool(const KeyName : String);
+    procedure ToolHotkeyF11(Sender : TObject);
+    procedure ToolHotkeyF12(Sender : TObject);
+    procedure StartHotkeyClose(const KeyName, ProcName : String);
+    procedure StopHotkeyClose();
+    procedure HotkeyCloseTimer(Sender : TObject);
+    procedure WMHotKey(var Msg : TWMHotKey); message WM_HOTKEY;
     procedure ToolMoveUp(Sender : TObject);
     procedure ToolMoveDown(Sender : TObject);
     procedure ToolInsertSeparator(Sender : TObject);
@@ -762,14 +777,14 @@ implementation
 
 uses StrUtils, FindFile, ShellAPI, IniFiles,
      JCLstrings, JCLFileUtils,
-     uJVirtualTree, uJFile, uJUtilities, ujWindowsMisc, Math,
+     uJVirtualTree, uJFile, uJUtilities, ujWindowsMisc, Math, TlHelp32,
 
      fScan, fAddaRom, fMameRename, fMameHolding, fFind, fFav, fOptions, fEmuFind,
      fExport, fZip, fAbout, fFolderOpt, fRomProperties,
      fColumns, fEditEmuFind, fRunDlg, fEmulators, fIPS, fScanRecursive,
      fMameMerge, fMameOptions, fMamePrinter, fMameMFMPrinter, fMameMessPrinter, fWelcome, fMigrate, fBackup,
      uRomUtils, uEmuUtils, fCustomRomData, uQPVTEditor, uQuery,
-     uQPConst, uExe, fTools, uTools, fMediaPanelOptions, fAppearanceOptions,
+     uQPConst, uExe, fTools, fMediaPanelOptions, fAppearanceOptions,
      fTxtEditor, uMediaMiscTypes, uQPCompObj, ujMiscResourceStrs, uFolderDialog;
 
 {$R *.DFM}
@@ -6431,53 +6446,200 @@ end;
 
 {-----------------------------------------------------------------------------}
 
+//the id of the running process with this exe name ('ES-DE' or 'ES-DE.exe'), 0 = none
+function FindProcessId(const ExeName : String) : DWORD;
+var
+  Snap : THandle;
+  Entry : TProcessEntry32;
+  Name : String;
+begin
+  Result := 0;
+  if ExeName = '' then
+    exit;
+  Snap := CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if Snap = INVALID_HANDLE_VALUE then
+    exit;
+  try
+    Entry.dwSize := SizeOf(Entry);
+    if Process32First(Snap, Entry) then
+      repeat
+        Name := String(Entry.szExeFile);
+        if SameText(Name, ExeName) or SameText(ChangeFileExt(Name, ''), ExeName) then
+        begin
+          Result := Entry.th32ProcessID;
+          exit;
+        end;
+      until not Process32Next(Snap, Entry);
+  finally
+    CloseHandle(Snap);
+  end;
+end;
+
+//EnumWindows callback: asks the visible windows of one process to close (like Alt+F4)
+function CloseWindowsOfProcess(Wnd : HWND; Param : LPARAM) : BOOL; stdcall;
+var
+  Pid : DWORD;
+begin
+  Result := True;
+  GetWindowThreadProcessId(Wnd, @Pid);
+  if (Pid = DWORD(Param)) and IsWindowVisible(Wnd) then
+    PostMessage(Wnd, WM_CLOSE, 0, 0);
+end;
+
+{-----------------------------------------------------------------------------}
+
 procedure TMainFrm.vtToolsDblClick(Sender: TObject);
 var
   HitNode : PVirtualNode;
   Hit : THitInfo;
-  Tool : TQPTool;
-  ROM : TQPROM;
-  Context : TStringList;
 begin
   VTTools.GetHitTestInfoAt(_ToolPt.X, _ToolPt.Y, True, Hit);
   HitNode := Hit.HitNode;
   if (HitNode <> nil) and (not (hiOnItemButton in Hit.HitPositions)) then
+    RunToolWithContext(TQPTool(GetObject(VTTools, HitNode)));
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.RunToolWithContext(Tool : TQPTool);
+var
+  ROM : TQPROM;
+  Context : TStringList;
+  Started : Boolean;
+begin
+  //a separator line does nothing
+  if (Tool = nil) or Tool.IsSeparator then
+    exit;
+  if not FileExists(Tool.Path) then
   begin
-    Tool := TQPTool(GetObject(VTTools, HitNode));
-    //a separator line does nothing
-    if Tool.IsSeparator then
-      exit;
-    if FileExists(Tool.Path) then
-    begin
-      //the tool gets the selected list and game (if any) as context for its parameters
-      Context := TStringList.Create;
-      try
-        try
-          ROM := GetToolROM();
-          BuildToolContext(Tool.Parameters, ROM, Context);
-
-          //a tool that changes the lists: QuickPlay waits for its end and can't
-          //be used meanwhile, so it can't save its own lists over the tool's changes
-          if Tool.ReloadAfter then
-            Self.Enabled := False;
-          try
-            Tool.RunTool(ROM, ToolList, Context);
-          finally
-            Self.Enabled := True;
-          end;
-
-          if Tool.ReloadAfter then
-            RefreshAll();
-        except
-          on E : Exception do MessageDlg(E.Message, mtError, [mbOK], poMainFormCenter);
-        end;
-      finally
-        FreeAndNil(Context);
-      end;
-    end
-    else
-      MessageDlg(J_FILE_NOT_EXIST, mtError, [mbOK], poMainFormCenter);
+    MessageDlg(J_FILE_NOT_EXIST, mtError, [mbOK], poMainFormCenter);
+    exit;
   end;
+
+  //the tool gets the selected list and game (if any) as context for its parameters
+  Started := False;
+  Context := TStringList.Create;
+  try
+    try
+      ROM := GetToolROM();
+      BuildToolContext(Tool.Parameters, ROM, Context);
+
+      //a tool that changes the lists: QuickPlay waits for its end and can't
+      //be used meanwhile, so it can't save its own lists over the tool's changes
+      if Tool.ReloadAfter then
+        Self.Enabled := False;
+      try
+        Tool.RunTool(ROM, ToolList, Context);
+        Started := True;
+      finally
+        Self.Enabled := True;
+      end;
+
+      if Tool.ReloadAfter then
+        RefreshAll();
+    except
+      on E : Exception do MessageDlg(E.Message, mtError, [mbOK], poMainFormCenter);
+    end;
+  finally
+    FreeAndNil(Context);
+  end;
+
+  //the program the tool starts can be closed with the tool's hotkey
+  if Started and (Tool.Hotkey <> '') and (Tool.HotkeyCloses <> '') then
+    StartHotkeyClose(Tool.Hotkey, Tool.HotkeyCloses);
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.RunHotkeyTool(const KeyName : String);
+var
+  i : Integer;
+begin
+  //the first tool with this hotkey
+  for i := 0 to ToolList.Count-1 do
+    if (not ToolList[i].IsSeparator) and SameText(ToolList[i].Hotkey, KeyName) then
+    begin
+      RunToolWithContext(ToolList[i]);
+      exit;
+    end;
+end;
+
+procedure TMainFrm.ToolHotkeyF11(Sender : TObject);
+begin
+  RunHotkeyTool('F11');
+end;
+
+procedure TMainFrm.ToolHotkeyF12(Sender : TObject);
+begin
+  RunHotkeyTool('F12');
+end;
+
+{-----------------------------------------------------------------------------}
+
+const
+  TOOL_HOTKEY_ID = 1;
+
+procedure TMainFrm.StartHotkeyClose(const KeyName, ProcName : String);
+var
+  Key : Word;
+begin
+  //while the program runs, the key closes it from anywhere (global hotkey).
+  //Only registered while it runs, so the key stays free for other programs.
+  StopHotkeyClose();
+  _HotkeyCloseProc := ProcName;
+  if SameText(KeyName, 'F12') then
+    Key := VK_F12
+  else
+    Key := VK_F11;
+  _HotkeyRegistered := RegisterHotKey(Handle, TOOL_HOTKEY_ID, 0, Key);
+  _HotkeySeen := False;
+  _HotkeyWaited := 0;
+
+  if _HotkeyTimer = nil then
+  begin
+    _HotkeyTimer := TTimer.Create(Self);
+    _HotkeyTimer.Interval := 1000;
+    _HotkeyTimer.OnTimer := HotkeyCloseTimer;
+  end;
+  _HotkeyTimer.Enabled := True;
+end;
+
+procedure TMainFrm.StopHotkeyClose();
+begin
+  if _HotkeyRegistered then
+    UnregisterHotKey(Handle, TOOL_HOTKEY_ID);
+  _HotkeyRegistered := False;
+  if _HotkeyTimer <> nil then
+    _HotkeyTimer.Enabled := False;
+end;
+
+procedure TMainFrm.HotkeyCloseTimer(Sender : TObject);
+begin
+  //the program is started by the tool a little later; give it 15 seconds.
+  //Once it has run and ended, the key is free again.
+  if FindProcessId(_HotkeyCloseProc) <> 0 then
+    _HotkeySeen := True
+  else
+  begin
+    Inc(_HotkeyWaited);
+    if _HotkeySeen or (_HotkeyWaited > 15) then
+      StopHotkeyClose();
+  end;
+end;
+
+procedure TMainFrm.WMHotKey(var Msg : TWMHotKey);
+var
+  Pid : DWORD;
+begin
+  if Msg.HotKey <> TOOL_HOTKEY_ID then
+    exit;
+  Pid := FindProcessId(_HotkeyCloseProc);
+  if Pid <> 0 then
+    EnumWindows(@CloseWindowsOfProcess, LPARAM(Pid));
+  StopHotkeyClose();
+  //back to QuickPlay
+  Application.Restore;
+  SetForegroundWindow(Handle);
 end;
 
 {-----------------------------------------------------------------------------}
@@ -6648,6 +6810,8 @@ procedure TMainFrm.SetupToolSidebar();
     PopupTools.Items.Add(Item);
   end;
 
+var
+  Act : TAction;
 begin
   //the Tools sidebar shows the tools in their own order (as in Tools.ini)
   //instead of alphabetically; they can be moved and separated by lines.
@@ -6664,6 +6828,16 @@ begin
   AddMenu('Move &Up' + #9 + 'Ctrl+Up', ToolMoveUp);
   AddMenu('Move &Down' + #9 + 'Ctrl+Down', ToolMoveDown);
   AddMenu('Insert &Separator', ToolInsertSeparator);
+
+  //F11 / F12 start the tool that has this hotkey (Tools.ini: Hotkey=F11)
+  Act := TAction.Create(Self);
+  Act.ActionList := ActionList;
+  Act.ShortCut := ShortCut(VK_F11, []);
+  Act.OnExecute := ToolHotkeyF11;
+  Act := TAction.Create(Self);
+  Act.ActionList := ActionList;
+  Act.ShortCut := ShortCut(VK_F12, []);
+  Act.OnExecute := ToolHotkeyF12;
 
   //vertical lines between the buttons of the sidebar toolbars
   AddToolBarDividers(TBDir);

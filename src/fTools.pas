@@ -41,6 +41,7 @@ type
     { Private declarations }
     _Tool : TQPTool;
     ChkReloadAfter : TCheckBox;
+    CmbHotkey : TComboBox;
   public
     { Public declarations }
     Property EditTool : TQPTool read _Tool;
@@ -52,7 +53,7 @@ var
 
 implementation
 
-uses JclStrings, uJCompression, uQPCompObj, uJFile, uQPConst, ujMiscResourceStrs;
+uses JclStrings, uJCompression, uQPCompObj, uJFile, uQPConst, ujMiscResourceStrs, Math;
 
 {$R *.dfm}
 
@@ -73,6 +74,7 @@ begin
   TxtVariable.Text := _Tool.VarName;
   TxtSpecialParam.Text := _Tool.Parameters;
   ChkReloadAfter.Checked := _Tool.ReloadAfter;
+  CmbHotkey.ItemIndex := Max(0, CmbHotkey.Items.IndexOf(_Tool.Hotkey));
 
   ChkLstCompress.Clear;
 
@@ -112,6 +114,7 @@ var
   i : Integer;
   CurExt : String;
   Extra : Integer;
+  Lbl : TLabel;
 begin
   pgToolOpt.ActivePageIndex := 0;
 
@@ -145,6 +148,25 @@ begin
   BtnOK.Top := BtnOK.Top + Extra;
   BtnCancel.Top := BtnCancel.Top + Extra;
   Self.ClientHeight := Self.ClientHeight + Extra;
+
+  //key that starts the tool in QuickPlay
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := TabOptions;
+  Lbl.Caption := 'Hotkey';
+  Lbl.Left := ChkLstCompress.Left + ChkLstCompress.Width + 40;
+  Lbl.Top := ChkLstCompress.Top + 4;
+  CmbHotkey := TComboBox.Create(Self);
+  CmbHotkey.Parent := TabOptions;
+  CmbHotkey.Style := csDropDownList;
+  CmbHotkey.Left := Lbl.Left + Lbl.Width + 12;
+  CmbHotkey.Top := ChkLstCompress.Top;
+  CmbHotkey.Width := 110;
+  CmbHotkey.Items.Add('(none)');
+  CmbHotkey.Items.Add('F11');
+  CmbHotkey.Items.Add('F12');
+  CmbHotkey.ItemIndex := 0;
+  CmbHotkey.Hint := 'Starts this tool with this key in QuickPlay (one tool per key).';
+  CmbHotkey.ShowHint := True;
   
   _Tool := TQPTool.Create;
 
@@ -217,6 +239,10 @@ begin
   _Tool.CmdLine := ChkSupportsParam.Checked;
   _Tool.Parameters := TxtSpecialParam.Text;
   _Tool.ReloadAfter := ChkReloadAfter.Checked;
+  if CmbHotkey.ItemIndex > 0 then
+    _Tool.Hotkey := CmbHotkey.Text
+  else
+    _Tool.Hotkey := '';
 
   if (ChkSupportsParam.Checked) and (TxtVariable.Text <> '') then
     if (Pos(' ', TxtVariable.Text) = 0 ) then
