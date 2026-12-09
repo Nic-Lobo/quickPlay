@@ -722,6 +722,7 @@ type
     procedure RandomTimerTimer(Sender: TObject);
     procedure SelectRandomROM();
     procedure ActiveFormChanged(Sender: TObject);
+    procedure WMActivateApp(var Msg : TWMActivateApp); message WM_ACTIVATEAPP;
 
 
     Function GetROM(cNode : PVirtualNode) : TQPRom;
@@ -743,6 +744,8 @@ type
     function VideosActive() : Boolean;
     //status bar: info text, videos and random game on/off with their keys
     procedure UpdateModeStatus();
+    //stops the videos in the media panel (a game, ES or a tool is started)
+    procedure StopMediaVideos();
 
     procedure BuildFavMenu();
     procedure ClearROMIcons();
@@ -2405,6 +2408,25 @@ end;
 
 {-----------------------------------------------------------------------------}
 
+procedure TMainFrm.StopMediaVideos();
+begin
+  if _MediaSearch <> nil then
+    _MediaSearch.StopAllVideos;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// QuickPlay is no longer in front (a game, ES, a tool or any other program):
+// stop the videos.  Selecting a game again starts its video again.
+procedure TMainFrm.WMActivateApp(var Msg : TWMActivateApp);
+begin
+  inherited;
+  if not Msg.Active then
+    StopMediaVideos();
+end;
+
+{-----------------------------------------------------------------------------}
+
 procedure TMainFrm.ActiveFormChanged(Sender: TObject);
 begin
   if Screen.ActiveForm <> nil then
@@ -2611,6 +2633,9 @@ begin
         RunOpt.ExtractDir := ExtractFilePath(aROM.Path)
       else
         RunOpt.ExtractDir := Settings.ExtractModeToPath(RunOpt.ExtractMode);
+
+      //no video (and its sound) while the game runs
+      StopMediaVideos();
 
       //disable the slideshow for the duration of the running
       if TimerAutoMove.Enabled then
@@ -6517,6 +6542,8 @@ begin
   //a separator line does nothing
   if (Tool = nil) or Tool.IsSeparator then
     exit;
+  //no video (and its sound) while the tool (eg EmulationStation) runs
+  StopMediaVideos();
   if not FileExists(Tool.Path) then
   begin
     MessageDlg(J_FILE_NOT_EXIST, mtError, [mbOK], poMainFormCenter);

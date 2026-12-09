@@ -57,6 +57,8 @@ type
     procedure BuildPageControl(SysOnly : String);overload;
     procedure BuildPageControl(ROM : PQPROM; EMU : PQPEmu; Tool : pQPtool);overload;
     procedure DoTabChange(Sender : TObject);
+    //stops the videos of all image tabs (eg when a game or a tool is started)
+    procedure StopAllVideos();
     procedure DoResize(Sender: TObject);
     procedure CreateDefaultTabFile(aFile : TFileName);
     procedure DeleteDefaultTab(Index : Integer);
@@ -499,6 +501,19 @@ begin
     (Length(_TabArray) - Index -1) * SizeOf(TTabRec) + 1);
     SetLength(_TabArray, Length(_TabArray) - 1);
   end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TJMediaSearch.StopAllVideos();
+var
+  i : Integer;
+begin
+  if _Pgc = nil then
+    Exit;
+  for i := 0 to _Pgc.PageCount-1 do
+    if (_Pgc.Pages[i].ControlCount > 0) and (_Pgc.Pages[i].Controls[0] is TtabImageViewer) then
+      TtabImageViewer(_Pgc.Pages[i].Controls[0]).StopVideo;
 end;
 
 {-----------------------------------------------------------------------------}
