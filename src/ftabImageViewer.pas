@@ -14,8 +14,8 @@ type
                   vphPlaying);
 
   //small icon in the top right corner of the image: the game has a manual
-  //(Kind 0) or a video (Kind 1).  A window of its own, so it's also above the
-  //video.
+  //(Kind 0) or a video (Kind 1), or its ROM folder is linked into ES-DE
+  //(Kind 2).  A window of its own, so it's also above the video.
   TJMediaIcon = class(TCustomControl)
   protected
     procedure Paint; override;
@@ -61,7 +61,9 @@ type
     _MediaSearched : Boolean;
     _ManualFile : String;
     //corner icons for manual and video
-    _IconManual, _IconVideo : TJMediaIcon;
+    _IconManual, _IconVideo, _IconES : TJMediaIcon;
+    _ESRomDir : String;     //ROM folder of the game, for the ES icon
+    _ESLinked : Boolean;
     _IconTimer : TTimer;
     _ShowIconManual, _ShowIconVideo : Boolean;
     procedure ChangePicture(Index : Integer);
@@ -73,6 +75,7 @@ type
     procedure IconsToFront();
     procedure IconManualClick(Sender : TObject);
     procedure IconVideoClick(Sender : TObject);
+    procedure IconESClick(Sender : TObject);
     procedure VideoTimerTimer(Sender : TObject);
     procedure VideoFailed(Sender : TObject);
     procedure VideoStarted(Sender : TObject);
@@ -86,6 +89,8 @@ type
     procedure SetVideoSearch(VideoDirs : TStrings; const Filter : String);
     //where to look for a manual, which icons to show and after how many ms
     procedure SetIcons(ManualDirs : TStrings; ShowManual, ShowVideo : Boolean; DelayMs : Integer);
+    //ROM folder of the game: the ES icon shows if it is linked into ES-DE (call before SetIcons)
+    procedure SetESCheck(const RomDir : String);
     procedure StopVideo();
     procedure ShowInfoText(inText : TStrings; useFont : TFont);
     procedure HideInfoText();
@@ -320,6 +325,14 @@ begin
   _IconVideo.Hint := 'Play the video';
   _IconVideo.OnClick := IconVideoClick;
 
+  _IconES := TJMediaIcon.Create(Self);
+  _IconES.Kind := 2;
+  _IconES.Visible := False;
+  _IconES.Parent := PanImageArea;
+  _IconES.Anchors := [akTop, akRight];
+  _IconES.Hint := 'Linked to ES-DE - start ES-DE in this system';
+  _IconES.OnClick := IconESClick;
+
   ImgBack.Picture.LoadFromFile(MainFrm.Settings.Paths.AppDir + 'back.jpg');
   ImgNext.Picture.LoadFromFile(MainFrm.Settings.Paths.AppDir + 'next.jpg');
 end;
@@ -448,7 +461,7 @@ begin
   _ShowIconVideo := ShowVideo and (_VideoDirs.Count > 0) and VideoPlaybackAvailable;
   _IconTimer.Enabled := False;
   HideIcons;
-  if not (_ShowIconManual or _ShowIconVideo) then
+  if not (_ShowIconManual or _ShowIconVideo or (_ESRomDir <> '')) then
     Exit;
   if DelayMs < 10 then
     DelayMs := 10;
@@ -530,6 +543,14 @@ end;
 
 {-----------------------------------------------------------------------------}
 
+procedure TtabImageViewer.SetESCheck(const RomDir : String);
+begin
+  _ESRomDir := RomDir;
+  _ESLinked := False;
+end;
+
+{-----------------------------------------------------------------------------}
+
 procedure TtabImageViewer.IconTimerTimer(Sender : TObject);
 begin
   //wait until this tab is actually on screen.
@@ -537,6 +558,8 @@ begin
     Exit;
   _IconTimer.Enabled := False;
   SearchMedia;
+  //ES icon: checked once per ROM folder (MainFrm keeps the result)
+  _ESLinked := (_ESRomDir <> '') and MainFrm.IsLinkedToES(_ESRomDir);
   ShowIcons;
 end;
 
@@ -566,14 +589,18 @@ begin
   _IconManual.SymbolColor := MainFrm.Settings.MediaIconColor;
   _IconVideo.BackColor := MainFrm.Settings.MediaIconBackColor;
   _IconVideo.SymbolColor := MainFrm.Settings.MediaIconColor;
+  _IconES.BackColor := MainFrm.Settings.MediaIconBackColor;
+  _IconES.SymbolColor := MainFrm.Settings.MediaIconColor;
   _IconManual.Invalidate;
   _IconVideo.Invalidate;
+  _IconES.Invalidate;
 
   Sz := MulDiv(32, Screen.PixelsPerInch, 96);
   Gap := MulDiv(6, Screen.PixelsPerInch, 96);
   X := PanImageArea.ClientWidth - Gap;
   Place(_IconVideo, _ShowIconVideo and (_VideoFile <> ''));
   Place(_IconManual, _ShowIconManual and (_ManualFile <> ''));
+  Place(_IconES, _ESLinked);
   if _IconManual.Visible then
     _IconManual.Hint := 'Open the manual' + #13#10 + _ManualFile;
   if _IconVideo.Visible then
@@ -588,6 +615,8 @@ begin
     _IconManual.Visible := False;
   if _IconVideo <> nil then
     _IconVideo.Visible := False;
+  if _IconES <> nil then
+    _IconES.Visible := False;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -599,6 +628,16 @@ begin
     _IconManual.BringToFront;
   if _IconVideo.Visible then
     _IconVideo.BringToFront;
+  if _IconES.Visible then
+    _IconES.BringToFront;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// start ES-DE in the system of the game (the tool with HotkeyCloses=ES-DE)
+procedure TtabImageViewer.IconESClick(Sender : TObject);
+begin
+  MainFrm.RunToolForProcess('ES-DE');
 end;
 
 {-----------------------------------------------------------------------------}
@@ -800,7 +839,18 @@ begin
   Canvas.Rectangle(0, 0, W, H);
 
   Canvas.Pen.Color := SymbolColor;
-  if Kind = 1 then
+  if Kind = 2 then
+  begin
+    //the letters ES
+    Canvas.Brush.Style := bsClear;
+    Canvas.Font.Name := 'Arial';
+    Canvas.Font.Style := [fsBold];
+    Canvas.Font.Color := SymbolColor;
+    Canvas.Font.Height := -Round(H * 0.45);
+    Canvas.TextOut((W - Canvas.TextWidth('ES')) div 2, (H - Canvas.TextHeight('ES')) div 2, 'ES');
+    Canvas.Brush.Style := bsSolid;
+  end
+  else if Kind = 1 then
   begin
     //play triangle
     Canvas.Brush.Color := SymbolColor;

@@ -73,6 +73,7 @@ Type
       _MediaTextFont : TFont;         //font of the text fields
       _MediaIconBackColor : TColor;   //corner icons (manual, video) of image tabs
       _MediaIconColor : TColor;
+      _ESRomsDir : String;            //ES-DE ROM folder, for the ES corner icon ('' = off)
       _iSysInfoHeight : Integer;      //height of the system information text (0 = not set)
       _iMediaInfoHeight : Integer;    //height of the info text below images (0 = not set)
       _bRememberROM : boolean;  //remember the last selected ROM when closing and reopening.
@@ -201,6 +202,7 @@ Type
       Property MediaTextFont : TFont Read _MediaTextFont;
       Property MediaIconBackColor : TColor Read _MediaIconBackColor Write _MediaIconBackColor;
       Property MediaIconColor : TColor Read _MediaIconColor Write _MediaIconColor;
+      Property ESRomsDir : String Read _ESRomsDir;
       Property SysInfoHeight : Integer Read _iSysInfoHeight Write _iSysInfoHeight;
       Property MediaInfoHeight : Integer Read _iMediaInfoHeight Write _iMediaInfoHeight;
       Procedure LoadMediaPanelSettings(Ini : TMemIniFile);
@@ -1516,6 +1518,8 @@ begin
   _MediaTextBackColor := TColor(Ini.ReadInteger('MediaPanel', 'TextBackColor', Integer(clWindow)));
   _MediaIconBackColor := TColor(Ini.ReadInteger('MediaPanel', 'IconBackColor', Integer(clSilver)));
   _MediaIconColor := TColor(Ini.ReadInteger('MediaPanel', 'IconColor', $00303030));
+  //only in the settings file: [ES-DE] RomsDir=<ES-DE>\ROMs
+  _ESRomsDir := Trim(Ini.ReadString('ES-DE', 'RomsDir', ''));
 
   _MediaTextFont.Name := Ini.ReadString('MediaPanel', 'TextFontName', 'Tahoma');
   _MediaTextFont.Size := Ini.ReadInteger('MediaPanel', 'TextFontSize', 8);

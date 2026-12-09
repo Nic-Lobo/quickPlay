@@ -684,6 +684,11 @@ begin
           Dirs.Add(Dir);
       end;
 
+    //ES icon: is the game's ROM folder linked into ES-DE?
+    if _CacheROM <> nil then
+      TtabImageViewer(aPage.Controls[0]).SetESCheck(ExtractFilePath(_CacheROM.Path))
+    else
+      TtabImageViewer(aPage.Controls[0]).SetESCheck('');
     TtabImageViewer(aPage.Controls[0]).SetIcons(Dirs, aTab.IconManual, aTab.IconVideo, aTab.IconDelay);
   finally
     FreeAndNil(Dirs);

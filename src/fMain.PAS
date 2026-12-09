@@ -597,6 +597,8 @@ type
     _HotkeySeen : Boolean;
     _HotkeyWaited : Integer;
     _HotkeyTimer : TTimer;
+    //ROM folders already checked for a link from ES-DE (folder=1 or 0)
+    _ESLinkCache : TStringList;
 
     //goodmerge variables
     _GoodMergeCompat : Boolean;
@@ -705,6 +707,10 @@ type
     _LastRandomTick : Cardinal;  //last random selection (or return to QuickPlay)
     _LastContentW, _LastContentH : Integer;
     procedure WMKeepListSize(var Msg : TMessage); message WM_QP_KEEPLISTSIZE;
+    //is the ROM folder linked into the ES-DE ROM folder (Softlinks QP - ES-DE)?
+    function IsLinkedToES(const RomDir : String) : Boolean;
+    //starts the tool that starts (and closes) this program, eg 'ES-DE'
+    procedure RunToolForProcess(const ProcName : String);
     procedure PadButton(Sender: TObject; Button: TPadButton);
     procedure PadMediaTab(Delta : Integer);
     procedure PadSendKey(Tree : TBaseVirtualTree; Key : Word);
@@ -6516,6 +6522,10 @@ begin
     exit;
   end;
 
+  //a tool may change the links to ES-DE: check them again
+  if _ESLinkCache <> nil then
+    _ESLinkCache.Clear;
+
   //the tool gets the selected list and game (if any) as context for its parameters
   Started := False;
   Context := TStringList.Create;
@@ -6563,6 +6573,100 @@ begin
       exit;
     end;
 end;
+
+procedure TMainFrm.RunToolForProcess(const ProcName : String);
+var
+  i : Integer;
+begin
+  for i := 0 to ToolList.Count-1 do
+    if (not ToolList[i].IsSeparator) and SameText(ToolList[i].HotkeyCloses, ProcName) then
+    begin
+      RunToolWithContext(ToolList[i]);
+      exit;
+    end;
+  MessageDlg('No tool found for ' + ProcName + '.' + #13#10 +
+             'A tool needs HotkeyCloses=' + ProcName + ' in Tools.ini.', mtInformation, [mbOK], poMainFormCenter);
+end;
+
+{-----------------------------------------------------------------------------}
+
+//the volume and file index of a folder; for a link (junction) of its target
+function GetFolderId(const Dir : String; out Id : String) : Boolean;
+var
+  H : THandle;
+  Info : TByHandleFileInformation;
+begin
+  Result := False;
+  Id := '';
+  //FILE_READ_ATTRIBUTES: without any access right Windows refuses the information
+  H := CreateFile(PChar(Dir), FILE_READ_ATTRIBUTES, FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE,
+                  nil, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
+  if H = INVALID_HANDLE_VALUE then
+    exit;
+  try
+    if GetFileInformationByHandle(H, Info) then
+    begin
+      Id := Format('%x-%x-%x', [Info.dwVolumeSerialNumber, Info.nFileIndexHigh, Info.nFileIndexLow]);
+      Result := True;
+    end;
+  finally
+    CloseHandle(H);
+  end;
+end;
+
+function TMainFrm.IsLinkedToES(const RomDir : String) : Boolean;
+var
+  Dir, ParentDir, DirId, ParentId, LinkId, Base : String;
+  SR : TSearchRec;
+  Idx : Integer;
+begin
+  //a link in the ES-DE ROM folder that points to the game's ROM folder (or the
+  //folder above it, for games in sub folders). Checked once per folder.
+  Result := False;
+  Dir := ExcludeTrailingPathDelimiter(RomDir);
+  if (Settings.ESRomsDir = '') or (Dir = '') then
+    exit;
+
+  if _ESLinkCache = nil then
+    _ESLinkCache := TStringList.Create;
+  Idx := _ESLinkCache.IndexOfName(Dir);
+  if Idx >= 0 then
+  begin
+    Result := _ESLinkCache.ValueFromIndex[Idx] = '1';
+    exit;
+  end;
+
+  if GetFolderId(Dir, DirId) then
+  begin
+    ParentDir := ExcludeTrailingPathDelimiter(ExtractFilePath(Dir));
+    if not GetFolderId(ParentDir, ParentId) then
+      ParentId := '';
+    Base := IncludeTrailingPathDelimiter(Settings.ESRomsDir);
+    if FindFirst(Base + '*', faDirectory, SR) = 0 then
+    try
+      repeat
+        //a link (junction) leads to its target, so a match means it points there;
+        //the attributes are not checked, only the folder identity
+        if ((SR.Attr and faDirectory) <> 0) and (SR.Name <> '.') and (SR.Name <> '..') and
+           GetFolderId(Base + SR.Name, LinkId) and
+           ((LinkId = DirId) or (LinkId = ParentId)) then
+        begin
+          Result := True;
+          Break;
+        end;
+      until FindNext(SR) <> 0;
+    finally
+      FindClose(SR);
+    end;
+  end;
+
+  if Result then
+    _ESLinkCache.Add(Dir + '=1')
+  else
+    _ESLinkCache.Add(Dir + '=0');
+end;
+
+{-----------------------------------------------------------------------------}
 
 procedure TMainFrm.ToolHotkeyF11(Sender : TObject);
 begin
