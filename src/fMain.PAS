@@ -646,6 +646,7 @@ type
     function GetToolROM() : TQPROM;
     procedure BuildToolContext(const ToolParams : String; ROM : TQPROM; Context : TStrings);
     procedure SetupToolSidebar();
+    procedure AddToolBarDividers(TB : TToolBar);
     procedure ToolMoveUp(Sender : TObject);
     procedure ToolMoveDown(Sender : TObject);
     procedure ToolInsertSeparator(Sender : TObject);
@@ -761,7 +762,7 @@ implementation
 
 uses StrUtils, FindFile, ShellAPI, IniFiles,
      JCLstrings, JCLFileUtils,
-     uJVirtualTree, uJFile, uJUtilities, ujWindowsMisc, Math, Buttons,
+     uJVirtualTree, uJFile, uJUtilities, ujWindowsMisc, Math,
 
      fScan, fAddaRom, fMameRename, fMameHolding, fFind, fFav, fOptions, fEmuFind,
      fExport, fZip, fAbout, fFolderOpt, fRomProperties,
@@ -6569,19 +6570,72 @@ end;
 
 procedure TMainFrm.SetupToolSidebar();
 
-  function AddButton(const Caption, Hint : String; LeftPos : Integer; Handler : TNotifyEvent) : TSpeedButton;
+  //a 16x16 symbol in the style of the other toolbar images, added to ImageList1.
+  //Kind: 0 = arrow up, 1 = arrow down, 2 = dash (separator line)
+  function AddGlyph(Kind : Integer) : Integer;
+  const
+    BACK = clFuchsia;
+    INK = $00505050;
+  var
+    Bmp : TBitmap;
+    x, y : Integer;
+    Px : PRGBQuad;
   begin
-    //flat like the tool buttons: no box, only a frame when the mouse is over it
-    Result := TSpeedButton.Create(Self);
-    Result.Parent := ToolBarTools;
-    Result.Left := LeftPos;   //behind the existing buttons
-    Result.Width := ToolBarTools.ButtonWidth;
-    Result.Height := ToolBarTools.ButtonHeight;
-    Result.Flat := True;
-    Result.Caption := Caption;
-    Result.Hint := Hint;
-    Result.ShowHint := True;
-    Result.OnClick := Handler;
+    Bmp := TBitmap.Create;
+    try
+      Bmp.PixelFormat := pf32bit;
+      Bmp.SetSize(ImageList1.Width, ImageList1.Height);
+      Bmp.Canvas.Brush.Color := BACK;
+      Bmp.Canvas.FillRect(Rect(0, 0, Bmp.Width, Bmp.Height));
+      Bmp.Canvas.Brush.Color := INK;
+      Bmp.Canvas.Pen.Color := INK;
+      case Kind of
+        0 : Bmp.Canvas.Polygon([Point(2, 11), Point(12, 11), Point(7, 6)]);
+        1 : Bmp.Canvas.Polygon([Point(2, 5), Point(12, 5), Point(7, 10)]);
+      else
+        Bmp.Canvas.FillRect(Rect(2, 7, 13, 9));
+      end;
+
+      if ImageList1.ColorDepth = cd32Bit then
+      begin
+        //32 bit image list: the background becomes transparent through the alpha channel
+        for y := 0 to Bmp.Height-1 do
+        begin
+          Px := Bmp.ScanLine[y];
+          for x := 0 to Bmp.Width-1 do
+          begin
+            if (Px^.rgbRed = $FF) and (Px^.rgbGreen = 0) and (Px^.rgbBlue = $FF) then
+            begin
+              Px^.rgbRed := 0;
+              Px^.rgbGreen := 0;
+              Px^.rgbBlue := 0;
+              Px^.rgbReserved := 0;
+            end
+            else
+              Px^.rgbReserved := $FF;
+            Inc(Px);
+          end;
+        end;
+        Result := ImageList1.Add(Bmp, nil);
+      end
+      else
+        Result := ImageList1.AddMasked(Bmp, BACK);
+    finally
+      FreeAndNil(Bmp);
+    end;
+  end;
+
+  //a tool button at the end of the Tools toolbar
+  procedure AddButton(ImgIndex : Integer; const Hint : String; Handler : TNotifyEvent);
+  var
+    Btn : TToolButton;
+  begin
+    Btn := TToolButton.Create(Self);
+    Btn.Left := ToolBarTools.ButtonCount * ToolBarTools.ButtonWidth + 1000; //behind the others
+    Btn.Parent := ToolBarTools;
+    Btn.ImageIndex := ImgIndex;
+    Btn.Hint := Hint;
+    Btn.OnClick := Handler;
   end;
 
   procedure AddMenu(const Caption : String; Handler : TNotifyEvent);
@@ -6594,8 +6648,6 @@ procedure TMainFrm.SetupToolSidebar();
     PopupTools.Items.Add(Item);
   end;
 
-var
-  Btn : TSpeedButton;
 begin
   //the Tools sidebar shows the tools in their own order (as in Tools.ini)
   //instead of alphabetically; they can be moved and separated by lines.
@@ -6603,16 +6655,43 @@ begin
   vtTools.TreeOptions.AutoOptions := vtTools.TreeOptions.AutoOptions - [toAutoSort];
   vtTools.OnKeyDown := vtToolsKeyDown;
 
-  Btn := AddButton(#$25B2, 'Move tool up (Ctrl+Up)', 1000, ToolMoveUp);
-  Btn.Font.Name := 'Segoe UI Symbol';
-  Btn := AddButton(#$25BC, 'Move tool down (Ctrl+Down)', 1001, ToolMoveDown);
-  Btn.Font.Name := 'Segoe UI Symbol';
-  AddButton(#$2014, 'Insert separator line below', 1002, ToolInsertSeparator);
+  ToolBarTools.ShowHint := True;
+  AddButton(AddGlyph(0), 'Move tool up (Ctrl+Up)', ToolMoveUp);
+  AddButton(AddGlyph(1), 'Move tool down (Ctrl+Down)', ToolMoveDown);
+  AddButton(AddGlyph(2), 'Insert separator line below', ToolInsertSeparator);
 
   AddMenu('-', nil);
   AddMenu('Move &Up' + #9 + 'Ctrl+Up', ToolMoveUp);
   AddMenu('Move &Down' + #9 + 'Ctrl+Down', ToolMoveDown);
   AddMenu('Insert &Separator', ToolInsertSeparator);
+
+  //vertical lines between the buttons of the sidebar toolbars
+  AddToolBarDividers(TBDir);
+  AddToolBarDividers(ToolBar1);
+  AddToolBarDividers(ToolBarTools);
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TMainFrm.AddToolBarDividers(TB : TToolBar);
+var
+  i : Integer;
+  Btn, Prev, Divider : TToolButton;
+begin
+  //from right to left, so the positions of the buttons still to do don't move
+  for i := TB.ButtonCount-1 downto 1 do
+  begin
+    Btn := TB.Buttons[i];
+    Prev := TB.Buttons[i-1];
+    if (Btn.Style in [tbsSeparator, tbsDivider]) or (Prev.Style in [tbsSeparator, tbsDivider]) then
+      continue;
+    Divider := TToolButton.Create(Self);
+    Divider.Style := tbsDivider;
+    Divider.Width := 8;
+    Divider.Top := Btn.Top;
+    Divider.Left := Btn.Left - 1;   //the toolbar sorts it in before Btn
+    Divider.Parent := TB;
+  end;
 end;
 
 {-----------------------------------------------------------------------------}
