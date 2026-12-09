@@ -129,12 +129,13 @@ begin
   ChkReloadAfter.ShowHint := True;
 
   //the variables only used by the Tools sidebar; the dialog grows to fit them
-  Extra := 8 * (lblCompression.Height div 2);
+  Extra := 9 * (lblCompression.Height div 2);
   lblParamVar.Caption := lblParamVar.Caption + #13#10#13#10 +
     'Tools sidebar only (needs ''Supports Parameters''):' + #13#10 +
     '%ROMDATA% - The selected list, relative to the data folder.' + #13#10 +
     '%ROMDATADIR% - The full path of the selected list.' + #13#10 +
     '%GAMENAME% - The name of the selected game.' + #13#10 +
+    '%SYSTEM% - The system of the selected game (from its emulator).' + #13#10 +
     '%GOODMERGECOMPAT% - 1 if the list uses GoodMerge compatibility, else 0.' + #13#10 +
     '%MEDIADIR:tab% - Folder of the image the media tab ''tab'' shows first.';
   lblParamVar.Height := lblParamVar.Height + Extra;

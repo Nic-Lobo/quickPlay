@@ -505,12 +505,12 @@ end;
   the ROM file exists), so a tool can also work on the whole list.
   Tools that don't support parameters are started like before (exe only).
   Context holds the tool-only variables as Name=Value without the % signs
-  (ROMDATA, ROMDATADIR, GAMENAME, GOODMERGECOMPAT, MEDIADIR:<Tab>); only
+  (ROMDATA, ROMDATADIR, GAMENAME, SYSTEM, GOODMERGECOMPAT, MEDIADIR:<Tab>); only
   variables with a value are listed. May be nil. }
 Procedure TQPExe.RunTool(ROMObj : TQPROM; Tools : TQPExeList; Context : TStrings);
 const
-  ContextVars : array[0..3] of String =
-    ('%ROMDATA%', '%ROMDATADIR%', '%GAMENAME%', '%GOODMERGECOMPAT%');
+  ContextVars : array[0..4] of String =
+    ('%ROMDATA%', '%ROMDATADIR%', '%GAMENAME%', '%SYSTEM%', '%GOODMERGECOMPAT%');
 var
   CmdLine, Missing : String;
   i, P, E : Integer;
@@ -525,6 +525,7 @@ begin
   if (ROMObj = nil) and
      ( Self.ParamRequiresROM(_parameters) or
        (JCLStrings.StrIPos('%GAMENAME%', _parameters) <> 0) or
+       (JCLStrings.StrIPos('%SYSTEM%', _parameters) <> 0) or
        (JCLStrings.StrIPos('%MEDIADIR:', _parameters) <> 0) ) then
     raise EJException.Create(QP_TOOL_NEEDS_ROM);
 

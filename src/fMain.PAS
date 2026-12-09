@@ -761,7 +761,7 @@ implementation
 
 uses StrUtils, FindFile, ShellAPI, IniFiles,
      JCLstrings, JCLFileUtils,
-     uJVirtualTree, uJFile, uJUtilities, ujWindowsMisc, Math,
+     uJVirtualTree, uJFile, uJUtilities, ujWindowsMisc, Math, Buttons,
 
      fScan, fAddaRom, fMameRename, fMameHolding, fFind, fFav, fOptions, fEmuFind,
      fExport, fZip, fAbout, fFolderOpt, fRomProperties,
@@ -1832,8 +1832,12 @@ begin
 
   Context.Values['GAMENAME'] := ROM.Name;
 
-  //%MEDIADIR:<Tab>% - only the tabs the tool's parameters ask for are searched
+  //the system of the game's emulator, eg 'Atari 7800 ProSystem'
   Emu := EmuList.GetEmuForROM(ROM);
+  if Emu <> nil then
+    Context.Values['SYSTEM'] := Emu.System;
+
+  //%MEDIADIR:<Tab>% - only the tabs the tool's parameters ask for are searched
   Rest := ToolParams;
   P := JCLStrings.StrIPos(MEDIAVAR, Rest);
   while P <> 0 do
@@ -6565,17 +6569,18 @@ end;
 
 procedure TMainFrm.SetupToolSidebar();
 
-  function AddButton(const Caption, Hint : String; LeftPos : Integer; Handler : TNotifyEvent) : TButton;
+  function AddButton(const Caption, Hint : String; LeftPos : Integer; Handler : TNotifyEvent) : TSpeedButton;
   begin
-    Result := TButton.Create(Self);
+    //flat like the tool buttons: no box, only a frame when the mouse is over it
+    Result := TSpeedButton.Create(Self);
     Result.Parent := ToolBarTools;
     Result.Left := LeftPos;   //behind the existing buttons
     Result.Width := ToolBarTools.ButtonWidth;
     Result.Height := ToolBarTools.ButtonHeight;
+    Result.Flat := True;
     Result.Caption := Caption;
     Result.Hint := Hint;
     Result.ShowHint := True;
-    Result.TabStop := False;
     Result.OnClick := Handler;
   end;
 
@@ -6590,7 +6595,7 @@ procedure TMainFrm.SetupToolSidebar();
   end;
 
 var
-  Btn : TButton;
+  Btn : TSpeedButton;
 begin
   //the Tools sidebar shows the tools in their own order (as in Tools.ini)
   //instead of alphabetically; they can be moved and separated by lines.
