@@ -709,6 +709,7 @@ type
     procedure WMKeepListSize(var Msg : TMessage); message WM_QP_KEEPLISTSIZE;
     //is the ROM folder linked into the ES-DE ROM folder (Softlinks QP - ES-DE)?
     function IsLinkedToES(const RomDir : String) : Boolean;
+    function GetESRomsDir() : String;
     //starts the tool that starts (and closes) this program, eg 'ES-DE'
     procedure RunToolForProcess(const ProcName : String);
     procedure PadButton(Sender: TObject; Button: TPadButton);
@@ -6614,6 +6615,69 @@ begin
   end;
 end;
 
+// the ES-DE ROM folder, '' if unknown. The ES-DE folder is in esde.ini next to
+// the tool that starts ES-DE (HotkeyCloses=ES-DE):  [ES-DE] ESDir=<folder>
+// The ROM folder is the one set in ES-DE (es_settings.xml, ROMDirectory),
+// else <ES-DE folder>\ROMs.
+function TMainFrm.GetESRomsDir() : String;
+var
+  i : Integer;
+  IniFile, ESDir, SetFile, Text : String;
+  Ini : TMemIniFile;
+  Lines : TStringList;
+  P, E : Integer;
+begin
+  Result := '';
+  ESDir := '';
+  for i := 0 to ToolList.Count-1 do
+    if (not ToolList[i].IsSeparator) and SameText(ToolList[i].HotkeyCloses, 'ES-DE') then
+    begin
+      IniFile := ExtractFilePath(ToolList[i].Path) + 'esde.ini';
+      if FileExists(IniFile) then
+      begin
+        Ini := TMemIniFile.Create(IniFile);
+        try
+          ESDir := Trim(Ini.ReadString('ES-DE', 'ESDir', ''));
+        finally
+          FreeAndNil(Ini);
+        end;
+      end;
+      Break;
+    end;
+  if ESDir = '' then
+    exit;
+  ESDir := ExcludeTrailingPathDelimiter(ESDir);
+  Result := ESDir + '\ROMs';
+
+  //a ROM folder set in ES-DE itself
+  SetFile := ESDir + '\ES-DE\settings\es_settings.xml';
+  if FileExists(SetFile) then
+  begin
+    Lines := TStringList.Create;
+    try
+      Lines.LoadFromFile(SetFile);
+      Text := Lines.Text;
+    finally
+      FreeAndNil(Lines);
+    end;
+    P := Pos('name="ROMDirectory" value="', Text);
+    if P > 0 then
+    begin
+      P := P + Length('name="ROMDirectory" value="');
+      E := PosEx('"', Text, P);
+      if E > P then
+      begin
+        Text := StringReplace(Copy(Text, P, E - P), '/', '\', [rfReplaceAll]);
+        Text := StringReplace(Text, '%ESPATH%', ESDir, [rfReplaceAll, rfIgnoreCase]);
+        if Text <> '' then
+          Result := ExcludeTrailingPathDelimiter(Text);
+      end;
+    end;
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
 function TMainFrm.IsLinkedToES(const RomDir : String) : Boolean;
 var
   Dir, ParentDir, DirId, ParentId, LinkId, Base : String;
@@ -6624,7 +6688,7 @@ begin
   //folder above it, for games in sub folders). Checked once per folder.
   Result := False;
   Dir := ExcludeTrailingPathDelimiter(RomDir);
-  if (Settings.ESRomsDir = '') or (Dir = '') then
+  if Dir = '' then
     exit;
 
   if _ESLinkCache = nil then
@@ -6641,14 +6705,14 @@ begin
     ParentDir := ExcludeTrailingPathDelimiter(ExtractFilePath(Dir));
     if not GetFolderId(ParentDir, ParentId) then
       ParentId := '';
-    Base := IncludeTrailingPathDelimiter(Settings.ESRomsDir);
-    if FindFirst(Base + '*', faDirectory, SR) = 0 then
+    Base := GetESRomsDir();
+    if (Base <> '') and (FindFirst(IncludeTrailingPathDelimiter(Base) + '*', faDirectory, SR) = 0) then
     try
       repeat
         //a link (junction) leads to its target, so a match means it points there;
         //the attributes are not checked, only the folder identity
         if ((SR.Attr and faDirectory) <> 0) and (SR.Name <> '.') and (SR.Name <> '..') and
-           GetFolderId(Base + SR.Name, LinkId) and
+           GetFolderId(IncludeTrailingPathDelimiter(Base) + SR.Name, LinkId) and
            ((LinkId = DirId) or (LinkId = ParentId)) then
         begin
           Result := True;
