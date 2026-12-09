@@ -48,6 +48,11 @@ var
   AGraphic : TGraphic;
   zipName, ImgName : String;
 begin
+  //background around the thumbnails (Appearance Options -> Media Panel), as in the image tabs
+  PanImageArea.ParentBackground := False;
+  PanImageArea.Color := MainFrm.Settings.MediaBackColor;
+  jvThumb.Color := MainFrm.Settings.MediaBackColor;
+
   ImgViewer.Proportional := True;
   ImgViewer.Stretch := True;
   //clear existing images.
