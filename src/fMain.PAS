@@ -6842,7 +6842,10 @@ procedure TMainFrm.vtToolsGetImageIndex(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Kind: TVTImageKind; Column: TColumnIndex;
   var Ghosted: Boolean; var ImageIndex: Integer);
 begin
-  if Node <> nil then
+  //only the normal icon: VirtualTreeView also asks for the state and overlay
+  //image, and answering those with the same index drew the icon twice
+  if (Node <> nil) and (Kind in [ikNormal, ikSelected]) and
+     (not TQPTool(GetObject(Sender, Node)).IsSeparator) then
     ImageIndex := TQPTool(GetObject(Sender, Node)).IconIndex;
 end;
 

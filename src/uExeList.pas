@@ -30,7 +30,7 @@ type
 
 implementation
 
-uses uExe, uJFile;
+uses ActiveX, uExe, uJFile;
 
 {-----------------------------------------------------------------------------}
 { TExeIconThread }
@@ -50,6 +50,8 @@ var
   i : Integer;
   myIcon : TIcon;
 begin
+  //the shell needs COM in this thread to find the icon of a .bat or .cmd file
+  CoInitialize(nil);
   myIcon := TIcon.Create;
   try
     for i := 0 to Self.List.Count-1 do
@@ -65,7 +67,8 @@ begin
     end;
   finally
     FreeAndNil(myIcon);
-  end; 
+    CoUninitialize;
+  end;
 end;
 
 
@@ -92,6 +95,7 @@ begin
   begin
     _IconThread.Terminate;
     _IconThread.WaitFor;
+    FreeAndNil(_IconThread);
   end;
   FreeAndNil(_ExeIcons);
   inherited Destroy();
@@ -101,6 +105,13 @@ end;
 
 Procedure TQPExeList.ActivateEmuIconThread();
 begin
+  //a thread from an earlier load must not add its icons to the new list
+  if _IconThread <> nil then
+  begin
+    _IconThread.Terminate;
+    _IconThread.WaitFor;
+    FreeAndNil(_IconThread);
+  end;
   _ExeIcons.Clear;
   _IconThread := TExeIconThread.create(Self, _ExeIcons);
   _IconThread.Priority := tpLower;
