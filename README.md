@@ -4,6 +4,8 @@ A modernised fork of [QuickPlay](https://github.com/tonywoode/quickPlay), the po
 Windows universal emulator frontend. It brings QuickPlay to current Delphi and adds
 media and convenience features.
 
+![QuickPlay Restomod Edition: ROM list with the media panel showing a mix image, game info text and ES-DE icon](https://github.com/user-attachments/assets/f18577a3-d4f2-464b-85e6-820fb8cac9ec)
+
 ## What's new in the Restomod Edition
 
 - **Builds with current Delphi:** Unicode fixes, current VirtualTreeView, ZIP via
@@ -32,8 +34,6 @@ The original QuickPlay is available on [SourceForge](https://sourceforge.net/pro
 ## Original QuickPlay
 
 Powerful Windows universal emulator frontend with support for very many emulators, systems, and other frontends/collections
-
-![a simple sample screenshot](https://user-images.githubusercontent.com/3452490/72106360-25d9e700-3327-11ea-8b49-fefcde31d999.PNG)
 
 ## Forum Pages
 
