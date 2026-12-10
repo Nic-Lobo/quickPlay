@@ -923,21 +923,12 @@ end;
 Procedure TMainFrm.DynSendTo(Sender : TObject);
 var
   Tmp : TmenuItem;
-  ExtrDir : String;
-  ROM : TQPROM;
 begin
+  //the Tools entry of the ROM menu: runs the tool like a double click in the
+  //Tools sidebar, with the selected list and game as context
   Tmp := sender as TMenuItem;
-  if (VTRoms.SelectedCount = 1) and (GetObject(VTROMs, VTROMS.FocusedNode) <> nil) then
-  begin
-    ROM := TQPROM(GetObject(VTROMs, VTROMS.FocusedNode));
-
-    if Settings.RunOptions.ExtractMode <> qemROMDir then
-      ExtrDir := Settings.ExtractModeToPath(Settings.RunOptions.ExtractMode)
-    else
-      ExtrDir := ExtractFilePath(ROM.Path);
-      
-    ToolList[Tmp.Tag].Run(ROM, nil, ExtrDir);
-  end;
+  if (Tmp.Tag >= 0) and (Tmp.Tag < ToolList.Count) then
+    RunToolWithContext(ToolList[Tmp.Tag]);
 end;
 
 {-----------------------------------------------------------------------------}
@@ -1565,18 +1556,31 @@ begin
       CurEmu := EmuList.GetEmuForROM(TQPRom(GetObject(VTRoms, VTRoms.NodeParent[VTRoms.FocusedNode])));
 
 
-    //now build the Send To Tool menu - only if its a LEVEL 0 NODE
+    //now build the Tools menu: all tools in the order of the Tools sidebar,
+    //separators as menu lines (none at the start or end, never two in a row)
+    SendTo1.Caption := 'Tools';
     SendTo1.Clear;
-    if VTROMS.GetNodeLevel(VTROMS.FocusedNode) = 0 then
-      for i := 0 to ToolList.Count-1 do
-        if ToolList[i].CmdLine and not ToolList[i].IsSeparator then
-        begin
-          NewItem := TMenuItem.Create(SendTo1);
-          NewItem.Caption := ToolList[i].Name;
-          NewItem.Tag := i;
-          NewItem.OnClick := DynSendTo;
-          SendTo1.Add(NewItem);
-        end;
+    for i := 0 to ToolList.Count-1 do
+    begin
+      if ToolList[i].IsSeparator then
+      begin
+        if (SendTo1.Count = 0) or SendTo1.Items[SendTo1.Count-1].IsLine then
+          Continue;
+        NewItem := TMenuItem.Create(SendTo1);
+        NewItem.Caption := '-';
+      end
+      else
+      begin
+        NewItem := TMenuItem.Create(SendTo1);
+        NewItem.Caption := ToolList[i].Name;
+        NewItem.Tag := i;
+        NewItem.OnClick := DynSendTo;
+      end;
+      SendTo1.Add(NewItem);
+    end;
+    if (SendTo1.Count > 0) and SendTo1.Items[SendTo1.Count-1].IsLine then
+      SendTo1.Items[SendTo1.Count-1].Free;
+    SendTo1.Visible := SendTo1.Count > 0;
 
     //now build the Ratings Menu.
     MnuROMRating.Clear;
