@@ -6642,13 +6642,12 @@ begin
   end;
 end;
 
-// the ES-DE ROM folder, '' if unknown. The ES-DE folder is in esde.ini next to
-// the tool that starts ES-DE (HotkeyCloses=ES-DE):  [ES-DE] ESDir=<folder>
+// the ES-DE ROM folder, '' if unknown. The ES-DE folder is set in the shared
+// tools path file <QuickPlay>\tools\paths.ini:  [Paths] ESDir=<folder>
 // The ROM folder is the one set in ES-DE (es_settings.xml, ROMDirectory),
 // else <ES-DE folder>\ROMs.
 function TMainFrm.GetESRomsDir() : String;
 var
-  i : Integer;
   IniFile, ESDir, SetFile, Text : String;
   Ini : TMemIniFile;
   Lines : TStringList;
@@ -6656,21 +6655,16 @@ var
 begin
   Result := '';
   ESDir := '';
-  for i := 0 to ToolList.Count-1 do
-    if (not ToolList[i].IsSeparator) and SameText(ToolList[i].HotkeyCloses, 'ES-DE') then
-    begin
-      IniFile := ExtractFilePath(ToolList[i].Path) + 'esde.ini';
-      if FileExists(IniFile) then
-      begin
-        Ini := TMemIniFile.Create(IniFile);
-        try
-          ESDir := Trim(Ini.ReadString('ES-DE', 'ESDir', ''));
-        finally
-          FreeAndNil(Ini);
-        end;
-      end;
-      Break;
+  IniFile := Settings.Paths.AppDir + 'tools\paths.ini';
+  if FileExists(IniFile) then
+  begin
+    Ini := TMemIniFile.Create(IniFile);
+    try
+      ESDir := Trim(Ini.ReadString('Paths', 'ESDir', ''));
+    finally
+      FreeAndNil(Ini);
     end;
+  end;
   if ESDir = '' then
     exit;
   ESDir := ExcludeTrailingPathDelimiter(ESDir);
