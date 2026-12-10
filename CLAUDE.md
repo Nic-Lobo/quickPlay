@@ -1,14 +1,16 @@
 # QuickPlay – NL Fork (Restomod Edition)
 
 Fork des Emulator-Frontends QuickPlay (Delphi / VCL), weiterentwickelt von Nic-Lobo.
+Repository: `Nic-Lobo/quickPlay-Restomod` (hieß früher `Nic-Lobo/quickPlay`).
 Der Nutzer spricht Deutsch; Antworten auf Deutsch, Code, Kommentare, Commit-Texte und
 Oberflächentexte in QuickPlay auf Englisch (wie der übrige Code).
 
 ## Arbeitsweise
 
-- **Hauptlinie ist der Branch `feature/info-text-in-image-tabs`**, nicht `master`
+- **Hauptlinie ist der Branch `restomod`** (Standard-Branch, hieß früher
+  `feature/info-text-in-image-tabs`), nicht `master`
   (`master` ist noch der alte Stand des Original-QuickPlay).
-- Gearbeitet wird **direkt auf `feature/info-text-in-image-tabs`**.
+- Gearbeitet wird **direkt auf `restomod`**.
   **Neue Branches nur nach Rücksprache** mit dem Nutzer. Gibt es doch einmal einen
   eigenen Branch, wird erst gemergt, wenn der Nutzer es getestet hat und es sagt.
 - **Claude kann nicht kompilieren.** Der Nutzer baut selbst in Delphi (`src\QP.dproj`)
