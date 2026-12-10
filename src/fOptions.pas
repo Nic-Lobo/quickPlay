@@ -90,6 +90,7 @@ type
     _LoadedFile : TFileName;
     _DataChanged : Boolean;
     BtnRename : TButton;
+    ChkVideoBackground : TCheckBox;  //made at run time, in the 'Media Panel' group
     procedure LoadSystemsFileExtList();
     Procedure ShowSettings();
     procedure UpdateRenameButton();
@@ -140,6 +141,7 @@ begin
       Settings.RandomEnabled := ChkRandomEnabled.Checked;
       Settings.RandomDelay := TxtRandomDelay.Value;
       Settings.VideoSound := ChkVideoSound.Checked;
+      Settings.VideoInBackground := ChkVideoBackground.Checked;
       Settings.RememberLast := ChkRememberROM.Checked;
 
       Settings.RunOptions.ExtractMode := TQPExtractDest(CmbExtractDest.ItemIndex);
@@ -203,6 +205,7 @@ begin
     ChkRandomEnabled.Checked := Settings.RandomEnabled;
     TxtRandomDelay.Value := Settings.RandomDelay;
     ChkVideoSound.Checked := Settings.VideoSound;
+    ChkVideoBackground.Checked := Settings.VideoInBackground;
     ChkRememberROM.Checked := Settings.RememberLast;
 
     CmbExtractDest.ItemIndex := Integer(Settings.RunOptions.ExtractMode);
@@ -317,6 +320,18 @@ end;
 
 procedure TPrefForm.FormCreate(Sender: TObject);
 begin
+  //'Media Panel' group: next to 'Play videos with sound' (before showsettings,
+  //which sets it)
+  ChkVideoBackground := TCheckBox.Create(Self);
+  ChkVideoBackground.Parent := GrpMedia;
+  ChkVideoBackground.SetBounds(TxtVideoDelay.Parent.ClientWidth div 2 + 4, ChkVideoSound.Top,
+                               TxtVideoDelay.Parent.ClientWidth div 2 - 12, ChkVideoSound.Height);
+  ChkVideoBackground.Caption := 'Keep playing in the background';
+  ChkVideoBackground.Hint := 'Videos keep playing when another program is in front (a game or' + #13#10 +
+                             'a tool started from QuickPlay always stops them)';
+  ChkVideoBackground.ShowHint := True;
+  ChkVideoBackground.TabOrder := ChkVideoSound.TabOrder + 1;
+
   PgeOptions.ActivePageIndex := 0;
   Self.LoadSystemsFileExtList();
   showsettings();
