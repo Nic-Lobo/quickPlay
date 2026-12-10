@@ -2092,7 +2092,8 @@ end;
 // image/thumbnail tabs of the system (enabled or not). The 'all folders' tab
 // gets every folder of the list. Existing paths stay, only existing folders
 // are added. A disabled tab is enabled when one of its folders has images.
-// The tabs themselves (which exist, their order) are not changed.
+// Tabs of the list at the left that were never set up for this system are
+// set up when one of their folders exists; the list itself is not changed.
 procedure TFrmMediaPanelOptions.BtnPopulateClick(Sender: TObject);
 var
   Sys : TJMediaSystem;
@@ -2100,8 +2101,25 @@ var
   Data : PTabRec;
   SrcName, SrcFolder, P, Cand : String;
   Bases, Folders : TStringList;
-  i, t, f, b, Added, TabsChanged, Skipped, EnabledCnt : Integer;
-  TabAdded : Boolean;
+  i, t, f, b, k, Idx, Added, TabsChanged, Skipped, EnabledCnt : Integer;
+  TabAdded, AnyExists : Boolean;
+  DefTab : TTabRec;
+
+  //the folders Populate puts into the tab aName
+  procedure GetFolders(const aName : String; Lst : TStrings);
+  var
+    n : Integer;
+  begin
+    Lst.Clear;
+    if SameText(Trim(aName), Trim(EdtPopAllTab.Text)) then
+    begin
+      for n := 0 to MemPopAll.Lines.Count-1 do
+        if Trim(MemPopAll.Lines[n]) <> '' then
+          Lst.Add(Trim(MemPopAll.Lines[n]));
+    end
+    else if PopulateFolderOf(aName) <> '' then
+      Lst.Add(PopulateFolderOf(aName));
+  end;
 
   function HasPath(Lst : TStrings; const aPath : String) : Boolean;
   var
@@ -2162,6 +2180,37 @@ begin
       Exit;
     end;
 
+    //tabs of the list at the left that were never set up for this system
+    //(QuickPlay sets a tab up when it's clicked): set them up now if one of
+    //their folders exists. They are added in the order of the list.
+    for k := 0 to MS.TabCount-1 do
+    begin
+      DefTab := MS.Tabs[k];
+      if (Sys.IndexOf(DefTab.Name) <> -1) or
+         not (DefTab.DefaultType in [jtabImages, jtabThumbnail]) then
+        Continue;
+      GetFolders(DefTab.Name, Folders);
+      AnyExists := False;
+      for f := 0 to Folders.Count-1 do
+        for b := 0 to Bases.Count-1 do
+          if not PathMissing(Bases[b] + Folders[f]) then
+            AnyExists := True;
+      if not AnyExists then
+        Continue;
+
+      Idx := Sys.AddNewTab;
+      aTab := Sys.Tabs[Idx];
+      aTab.Caption := DefTab.Name;
+      aTab.TabType := DefTab.DefaultType;
+      aTab.Enabled := False;
+      //same search and display options as the selected tab
+      aTab.SearchType := SrcTab.SearchType;
+      aTab.MAMEuseParentForSearch := SrcTab.MAMEuseParentForSearch;
+      aTab.SearchInROMPath := SrcTab.SearchInROMPath;
+      aTab.ThumbOpt := SrcTab.ThumbOpt;
+      aTab.ImageOpt := SrcTab.ImageOpt;
+    end;
+
     Added := 0;
     TabsChanged := 0;
     Skipped := 0;
@@ -2173,15 +2222,7 @@ begin
         Continue;
 
       //which folders go into this tab
-      Folders.Clear;
-      if SameText(Trim(aTab.Caption), Trim(EdtPopAllTab.Text)) then
-      begin
-        for i := 0 to MemPopAll.Lines.Count-1 do
-          if Trim(MemPopAll.Lines[i]) <> '' then
-            Folders.Add(Trim(MemPopAll.Lines[i]));
-      end
-      else if PopulateFolderOf(aTab.Caption) <> '' then
-        Folders.Add(PopulateFolderOf(aTab.Caption));
+      GetFolders(aTab.Caption, Folders);
       if Folders.Count = 0 then
         Continue;
 
