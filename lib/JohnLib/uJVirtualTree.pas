@@ -215,9 +215,9 @@ begin
   _iSelectionCurve := Ini.ReadInteger(_VT^.Name, 'SelectionCurve', 10);
 
   _ColourFocus := StringToColor( Ini.ReadString(_VT^.Name, 'ColourFocus', 'clHighLight') );
-  _ColourUnFocus := StringToColor( Ini.ReadString(_VT^.Name, 'ColourUnFocus', 'clBtnFace') );
+  _ColourUnFocus := StringToColor( Ini.ReadString(_VT^.Name, 'ColourUnFocus', 'clBtnShadow') );
   _ColourHotTrack := StringToColor( Ini.ReadString(_VT^.Name, 'ColourHotTrack', 'clBlue') );
-  _ColourBackground := StringToColor( Ini.ReadString(_VT^.Name, 'ColourBackground', 'clWindow') );
+  _ColourBackground := StringToColor( Ini.ReadString(_VT^.Name, 'ColourBackground', 'cl3DLight') );
 
   tmpFont := TFont.Create;
   try

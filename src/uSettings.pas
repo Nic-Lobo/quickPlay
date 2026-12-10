@@ -1516,8 +1516,8 @@ begin
   _bVideoInBackground := Ini.ReadBool('MediaPanel', 'VideoInBackground', True);
 
   _MediaBackColor := TColor(Ini.ReadInteger('MediaPanel', 'BackColor', Integer(clBtnFace)));
-  _MediaTextBackColor := TColor(Ini.ReadInteger('MediaPanel', 'TextBackColor', Integer(clWindow)));
-  _MediaIconBackColor := TColor(Ini.ReadInteger('MediaPanel', 'IconBackColor', Integer(clSilver)));
+  _MediaTextBackColor := TColor(Ini.ReadInteger('MediaPanel', 'TextBackColor', Integer(clBtnFace)));
+  _MediaIconBackColor := TColor(Ini.ReadInteger('MediaPanel', 'IconBackColor', Integer(clBtnFace)));
   _MediaIconColor := TColor(Ini.ReadInteger('MediaPanel', 'IconColor', $00303030));
 
   _MediaTextFont.Name := Ini.ReadString('MediaPanel', 'TextFontName', 'Tahoma');

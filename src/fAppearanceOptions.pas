@@ -471,9 +471,9 @@ end;
 
 procedure TFrmAppearanceOptions.BtnColourDefaultsClick(Sender: TObject);
 begin
-  ColBackground.Selected := clWindow;
+  ColBackground.Selected := cl3DLight;
   ColSelected.Selected := clHighlight;
-  ColUnselected.Selected := clBtnFace;
+  ColUnselected.Selected := clBtnShadow;
   ColHotTrack.Selected := clBlue;
 end;
 
@@ -612,8 +612,8 @@ var
   aFont : TFont;
 begin
   colMediaBack.Selected := clBtnFace;
-  colMediaTextBack.Selected := clWindow;
-  colMediaIconBack.Selected := clSilver;
+  colMediaTextBack.Selected := clBtnFace;
+  colMediaIconBack.Selected := clBtnFace;
   colMediaIcon.Selected := $00303030;
   aFont := TFont.Create;
   try
