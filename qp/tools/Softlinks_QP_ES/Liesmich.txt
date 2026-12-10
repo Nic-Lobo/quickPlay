@@ -1,0 +1,119 @@
+=====================================================================
+  Softlinks QP <-> ES-DE  -  Liesmich
+=====================================================================
+
+INSTALLATION
+  Der Ordner liegt unter <QuickPlay>\tools\Softlinks_QP_ES\.
+  Das Skript erkennt den QuickPlay-Ordner automatisch
+  (uebergeordneter Ordner mit dats\emulators.ini).
+  Lokale Pfade stehen in <QuickPlay>\tools\paths.ini, Abschnitt [Paths]:
+    ESDir=<ES-DE-Ordner>      MediaDir=<Medien-Basisordner>
+    QPDir=<QuickPlay-Ordner>  (nur noetig, wenn er nicht gefunden wird)
+
+INHALT
+  Softlinks_anlegen.ps1        das Skript
+  Softlinks_TEST.bat           Testlauf, aendert nichts
+  Softlinks_AUSFUEHREN.bat     legt die Links an (ES-DE und QP vorher schliessen)
+  Softlinks_ANALYSE.bat        Uebersicht aller ROMData.dat -> Softlinks_Analyse.csv
+  softlinks_tool.bat           als QuickPlay-Tool: nur die gewaehlte Liste, mit Rueckfrage
+  Systeme_fuer_Softlinks.txt   welche QP-Ordner verlinkt werden
+  Systemnamen_Zuordnung.csv    QP-System -> ES-Kurzname (Spalte ES_name)
+  Liesmich.txt                 diese Datei
+Logs (Softlinks_*.log) und Softlinks_angelegt_*.csv entstehen im selben Ordner.
+
+AUS QUICKPLAY (Tools-Reiter)
+  Tool anlegen: Pfad tools\Softlinks_QP_ES\softlinks_tool.bat,
+  Supports Parameters an, Parameter: "%ROMDATA%".
+  Liste in QuickPlay waehlen, Tool doppelklicken: erst Testlauf, dann
+  Rueckfrage (J/N). QuickPlay darf laufen, ES-DE muss geschlossen sein.
+  Liegt der Ordner unter <QP>\tools\, wird der QP-Ordner automatisch erkannt.
+
+ABLAUF
+  1. Softlinks_ANALYSE.bat  -> passende Ordner in Softlinks_Analyse.csv suchen
+  2. Ordner in Systeme_fuer_Softlinks.txt eintragen
+  3. Softlinks_TEST.bat     -> Log pruefen
+  4. ES-DE und QuickPlay schliessen, Softlinks_AUSFUEHREN.bat
+
+RUECKGAENGIG
+  Softlinks_angelegt_<Zeit>.csv listet alle angelegten Links.
+  Link entfernen:  rmdir "<Link>"   (loescht nur den Link, nicht das Ziel)
+  Umbenannte ES-Ordner heissen <name>_alt.
+
+---------------------------------------------------------------------
+7. ROMS UND MEDIEN MIT ES-DE VERLINKEN
+---------------------------------------------------------------------
+Zweck: ES-DE benutzt direkt die ROM- und Medienordner von QP.
+
+a) Liste:  Systeme_fuer_Softlinks.txt
+   Eine Zeile pro QP-Ordner (relativ zu <QuickPlay>\data),
+   oder nur der Ordnername, wenn eindeutig. # = Kommentar.
+     Console\1979 - Mattel Intellivision
+   Gelesen wird NUR die ROMData.dat in genau diesem Ordner
+   (keine Unterordner).
+
+b) Hilfe beim Fuellen:
+     Softlinks_ANALYSE.bat  -> Softlinks_Analyse.csv
+   Fuer jede ROMData.dat: System, ES-Name, Anzahl Spiele, ROM-Ordner,
+   gewaehlter Medienordner (+ Begruendung) und Hinweis.
+   Leere Spalte "Hinweis" = verlinkbar.
+
+c) Testen / Ausfuehren:
+     Softlinks_TEST.bat
+     Softlinks_AUSFUEHREN.bat
+
+Ablauf pro Eintrag:
+  1. Erste Spielzeile der ROMData.dat -> Emulator (Feld 6)
+     -> emulators.ini system= -> Systemnamen_Zuordnung.csv -> ES_name
+  2. ROM-Ordner = Ordner der ROM aus der ersten Spielzeile (Feld 5)
+     Good-Sets und "merged" werden uebersprungen
+     ("non_merged" zaehlt NICHT als merged).
+  3. ROMs:  <ES>\ROMs\<ES_name>  ->  ROM-Ordner
+     systeminfo.txt wird vorher in den ROM-Ordner kopiert.
+  4. Medien: <ES>\ES-DE\downloaded_media\<ES_name>\<Typ> -> QP-Ordner
+
+       ES-DE           QP
+       3dboxes         3dboxes
+       backcovers      backs
+       covers          boxes
+       fanart          fanart
+       manuals         manuals
+       marquees        marquees
+       physicalmedia   carts
+       screenshots     snaps
+       titlescreens    titles
+       videos          videos
+       miximages       (wird nicht verlinkt)
+
+     Fehlende QP-Ordner werden angelegt.
+
+  Wahl des Medienordners unter <MediaDir>\<System>\ :
+     1. Set-Ordner, dessen Name im ROM-Pfad vorkommt (No-Intro, TOSEC,
+        Gamebase ...; der Systemname selbst zaehlt nicht)
+     2. sonst: Medien liegen direkt im Systemordner (z.B. CD-i)
+     3. sonst: genau ein Set-Ordner -> dieser
+     4. sonst: kein Unterordner -> Systemordner
+     5. mehrere Sets, keins passt -> Medien werden uebersprungen,
+        ROMs trotzdem verlinkt
+
+Regeln fuer vorhandene ES-Ordner:
+  - vorhandener Link (Junction oder /D-Symlink) -> nur der Link wird
+    entfernt und neu angelegt, nie das Ziel
+  - leerer Ordner (nur systeminfo.txt) -> wird geloescht
+  - Ordner mit Inhalt -> wird zu <name>_alt umbenannt und gemeldet
+  - ein ES-System kann nur einmal belegt werden; weitere Eintraege
+    fuer dasselbe ES-System werden uebersprungen
+
+Link-Art: Junction (mklink /J), keine Adminrechte noetig.
+  Mit Parameter -Symlink echte /D-Links (als Administrator starten).
+
+Der Testlauf zeigt je Medientyp, wie viele Spiele ein passend
+benanntes Bild haben (ES-DE braucht Bildname = ROM-Name).
+
+ES-Pfade werden aus <ESDir>\ES-DE\settings\es_settings.xml
+gelesen, sonst:
+  ROMs:   <ESDir>\ROMs
+  Medien: <ESDir>\ES-DE\downloaded_media
+
+Offen: Systeme, die in QP ein gemeinsames System haben, in ES aber
+getrennt sind (naomi, naomi2, atomiswave). Idee: ES-Name in der Liste
+hinter ";" angeben.

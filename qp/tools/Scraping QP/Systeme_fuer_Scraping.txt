@@ -1,0 +1,5 @@
+# Systeme, fuer die Arbeitsordner (fill_quickplay_v9.py, gamelist.xml, ROMData.dat) angelegt werden.
+# Ein Eintrag pro Zeile, Ordner relativ zu <QP>\data, z.B.:
+#   Console\1990 - Philips CD-I
+# Zeilen mit # werden ignoriert.
+# Ist diese Liste leer, wird Systeme_fuer_Softlinks.txt verwendet.
