@@ -108,7 +108,7 @@ type
 
 implementation
 
-uses fMain, uJUtilities, JCLStrings, IniFiles, uEmuFindObj, uJFile,
+uses fMain, uJUtilities, JCLStrings, IniFiles, uEmuFindObj, uJFile, fMameOptions,
      uJVirtualTree, uQPConst, ujMiscResourceStrs;
 
 {$R *.DFM}
@@ -355,9 +355,11 @@ var
   Datfind : ThhFindFile;
   i : integer;
   error : boolean;
+  ArcadeOnly : boolean;
 begin
   //initialise the datFound array to 0
   VTdats.Clear;
+  ArcadeOnly := fMameOptions.MameArcadeOnly;
   
   error := false;
 
@@ -374,7 +376,14 @@ begin
       begin
 
         for i := 0 to datfind.totalfile-1 do
-          DatFileList.Add(datfind.files[i]);
+          // Mess_Mame.ini / Mess_Retroarch.ini are written by the MAME XML
+          // scan (MAME Options) and hold one entry per MAME device
+          // (thousands).  With "Mame Arcade only" they are skipped, so only
+          // the normal MAME entries are found.
+          if not (ArcadeOnly and
+                  (SameText(ExtractFileName(datfind.files[i]), 'Mess_Mame.ini') or
+                   SameText(ExtractFileName(datfind.files[i]), 'Mess_Retroarch.ini'))) then
+            DatFileList.Add(datfind.files[i]);
 
         VTdats.RootNodeCount := DatFileList.Count;
         

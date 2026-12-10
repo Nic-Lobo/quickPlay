@@ -69,9 +69,19 @@ type
 
   private
     _MameExeName, _MameExePath, _MameExtrasDir : String;
+    ChkArcadeOnly : TCheckBox;      // created at runtime (FormShow)
+    LblArcadeOnly : TLabel;
+    procedure CreateArcadeOnlyControls;
+    procedure ChkArcadeOnlyClick(Sender: TObject);
+    procedure TidyMameScanResults(ArcadeOnly : Boolean; SysBackup : TStrings);
   public
     { Public declarations }
   end;
+
+// "Mame Arcade only" (settings.ini [MAME] MameArcadeOnly, default on).
+// Also read by the Emu Finder, which then skips Mess_Mame.ini.
+function MameArcadeOnly : Boolean;
+procedure SetMameArcadeOnly(Value : Boolean);
 
 const
   StatusNoExeOrExtras = 'select Mame Exe and Extras dir first';
@@ -80,9 +90,207 @@ const
 
 implementation
 
-uses fMain, uJUtilities, ShellAPI, StrUtils, JCLstrings, uQPMiscTypes, uQPConst, ujProcesses, uEmu, uFolderDialog;
+uses fMain, uJUtilities, ShellAPI, StrUtils, JCLstrings, uQPMiscTypes, uQPConst, ujProcesses, uEmu, uFolderDialog,
+     IniFiles, Forms;
 
 {$R *.dfm}
+
+const
+  // System names the MAME XML scan (QPNode) still writes with the old
+  // QuickPlay names, and their names in the current systems.dat.
+  MAME_SYS_OLD : array[0..29] of String = (
+    'Acorn BBC', 'Atari 400/600/800/1200/XE', 'Atari 7800', 'Bally Professional Arcade',
+    'Bit Corp Gamate', 'Casio PV', 'Commodore +4/C16', 'Commodore 64/128', 'Dragon 32',
+    'Emerson Arcadia', 'Funtech Entertainment Super A''Can', 'Mega Duck/Cougar Boy',
+    'NEC PC Engine/TurboGrafx-16', 'Nintendo Famicom', 'Nintendo NES', 'Nintendo Pokemon Mini',
+    'Sega Genesis/32X', 'Sega SG-1000/SC-3000/SF-7000', 'Sinclair ZX-81', 'Spectravideo SVI',
+    'Tandy Radio Shack TRS-80 CoCo', 'Thomson MO5/MO6', 'Thomson TO-series', 'Tiger Game.com',
+    'Video Technology CreatiVision', 'Tangerine Oric-1', 'Tomy Tutor', 'Mattel Electronics Aquarius',
+    'Apple Lisa', 'Apple Lisa2');
+  MAME_SYS_NEW : array[0..29] of String = (
+    'Acorn Computers BBC Micro', 'Atari 800', 'Atari 7800 ProSystem', 'Bally Astrocade',
+    'Bit Corporation Gamate', 'Casio PV-1000', 'Commodore Plus/4', 'Commodore 64', 'Dragon Data Dragon 32',
+    'Emerson Arcadia 2001', 'Funtech Super A''Can', 'Creatronic Mega Duck',
+    'NEC PC Engine', 'Nintendo Family Computer', 'Nintendo Entertainment System', 'Nintendo Pok'#$E9'mon Mini',
+    'Sega Genesis', 'Sega SG-1000', 'Sinclair ZX81', 'Spectravideo',
+    'Tandy Color Computer', 'Thomson MO/TO Series', 'Thomson MO/TO Series', 'Tiger Electronics Game.com',
+    'VTech CreatiVision', 'Tangerine Computer Systems Oric', 'Tomy Tutor-Pyuta', 'Mattel Aquarius',
+    'Apple Lisa/Lisa II', 'Apple Lisa/Lisa II');
+
+function MapMameSystem(const S : String) : String;
+var
+  i : Integer;
+begin
+  Result := Trim(S);
+  // QPNode writes "MGT SAM Coup" with a wrong last character as well
+  if Pos('MGT SAM Coup', Result) = 1 then
+  begin
+    Result := 'MGT SAM Coup'#$E9;
+    Exit;
+  end;
+  for i := Low(MAME_SYS_OLD) to High(MAME_SYS_OLD) do
+    if SameText(Result, MAME_SYS_OLD[i]) then
+    begin
+      Result := MAME_SYS_NEW[i];
+      Exit;
+    end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+function MameArcadeOnly : Boolean;
+var
+  Ini : TMemIniFile;
+begin
+  Ini := TMemIniFile.Create(MainFrm.Settings.Paths.SettingsFile);
+  try
+    Result := Ini.ReadBool('MAME', 'MameArcadeOnly', True);
+  finally
+    FreeAndNil(Ini);
+  end;
+end;
+
+procedure SetMameArcadeOnly(Value : Boolean);
+var
+  Ini : TMemIniFile;
+begin
+  if not MainFrm.Settings.AllowWrite then
+    Exit;
+  Ini := TMemIniFile.Create(MainFrm.Settings.Paths.SettingsFile);
+  try
+    Ini.WriteBool('MAME', 'MameArcadeOnly', Value);
+    Ini.UpdateFile;
+  finally
+    FreeAndNil(Ini);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// Check box "Mame Arcade only" with a hint, below the scan button.
+procedure TFrmMameOptions.CreateArcadeOnlyControls;
+var
+  i, Bottom, Extra, Needed : Integer;
+begin
+  if ChkArcadeOnly <> nil then
+    Exit;
+
+  ChkArcadeOnly := TCheckBox.Create(Self);
+  ChkArcadeOnly.Parent := XMLGroupBox;
+  ChkArcadeOnly.Left := XMLTxtLbl14.Left;
+  ChkArcadeOnly.Top := BtnXMLScan.Top + BtnXMLScan.Height + 8;
+  ChkArcadeOnly.Width := 200;
+  ChkArcadeOnly.Caption := 'Mame Arcade only';
+  ChkArcadeOnly.Checked := MameArcadeOnly;
+  ChkArcadeOnly.OnClick := ChkArcadeOnlyClick;
+
+  // hint text: fixed width, height follows the wrapped text
+  LblArcadeOnly := TLabel.Create(Self);
+  LblArcadeOnly.Parent := XMLGroupBox;
+  LblArcadeOnly.Left := ChkArcadeOnly.Left + ChkArcadeOnly.Width + 8;
+  LblArcadeOnly.Top := ChkArcadeOnly.Top;
+  LblArcadeOnly.WordWrap := True;
+  LblArcadeOnly.AutoSize := False;
+  LblArcadeOnly.Width := XMLGroupBox.ClientWidth - LblArcadeOnly.Left - 12;
+  LblArcadeOnly.Caption := 'Unchecked, the XML scan adds MAME''s home computer and console '
+    + 'systems (several hundred) to the system list, and the Emu Finder '
+    + 'creates new emulators for them.';
+  LblArcadeOnly.AutoSize := True;   // keeps the width, adjusts the height
+
+  // make the scan group as high as needed and move everything below down
+  Needed := LblArcadeOnly.Top + LblArcadeOnly.Height + 12;
+  if ChkArcadeOnly.Top + ChkArcadeOnly.Height + 12 > Needed then
+    Needed := ChkArcadeOnly.Top + ChkArcadeOnly.Height + 12;
+  Extra := Needed - XMLGroupBox.ClientHeight;
+  if Extra > 0 then
+  begin
+    Bottom := XMLGroupBox.Top + XMLGroupBox.Height;
+    for i := 0 to Self.ControlCount-1 do
+      if Self.Controls[i].Top >= Bottom then
+        Self.Controls[i].Top := Self.Controls[i].Top + Extra;
+    XMLGroupBox.Height := XMLGroupBox.Height + Extra;
+    Self.ClientHeight := Self.ClientHeight + Extra;
+  end;
+end;
+
+procedure TFrmMameOptions.ChkArcadeOnlyClick(Sender: TObject);
+begin
+  SetMameArcadeOnly(ChkArcadeOnly.Checked);
+end;
+
+{-----------------------------------------------------------------------------}
+
+// After the XML scan.  Arcade only: systems.dat back as before the scan,
+// the generated EFind files for MAME's devices removed.  Otherwise: old
+// system names in systems.dat and Mess_Mame.ini replaced by the current
+// ones, duplicates removed, systems.dat sorted.
+procedure TFrmMameOptions.TidyMameScanResults(ArcadeOnly : Boolean; SysBackup : TStrings);
+var
+  Lst, Seen : TStringList;
+  i : Integer;
+  S, EFindFile : String;
+  F : Integer;
+const
+  MessFiles : array[0..1] of String = ('Mess_Mame.ini', 'Mess_Retroarch.ini');
+begin
+  if not MainFrm.Settings.AllowWrite then
+    Exit;
+
+  if ArcadeOnly then
+  begin
+    if (SysBackup <> nil) and (SysBackup.Count > 0) then
+      SysBackup.SaveToFile(MainFrm.Settings.Paths.SystemsFile);
+    for F := Low(MessFiles) to High(MessFiles) do
+      if FileExists(MainFrm.Settings.Paths.EFindDir + MessFiles[F]) then
+        DeleteFile(MainFrm.Settings.Paths.EFindDir + MessFiles[F]);
+    Exit;
+  end;
+
+  // systems.dat
+  if FileExists(MainFrm.Settings.Paths.SystemsFile) then
+  begin
+    Lst := TStringList.Create;
+    Seen := TStringList.Create;
+    try
+      Seen.Sorted := True;
+      Seen.Duplicates := dupIgnore;
+      Seen.CaseSensitive := False;
+      Lst.LoadFromFile(MainFrm.Settings.Paths.SystemsFile);
+      // the systems from before the scan are always kept, even if the
+      // scan should not write them back (e.g. systems added by hand)
+      if SysBackup <> nil then
+        Lst.AddStrings(SysBackup);
+      for i := 0 to Lst.Count-1 do
+      begin
+        S := MapMameSystem(Lst[i]);
+        if S <> '' then
+          Seen.Add(S);
+      end;
+      Seen.SaveToFile(MainFrm.Settings.Paths.SystemsFile);
+    finally
+      FreeAndNil(Seen);
+      FreeAndNil(Lst);
+    end;
+  end;
+
+  // System= in the generated EFind files
+  for F := Low(MessFiles) to High(MessFiles) do
+  begin
+    EFindFile := MainFrm.Settings.Paths.EFindDir + MessFiles[F];
+    if not FileExists(EFindFile) then
+      Continue;
+    Lst := TStringList.Create;
+    try
+      Lst.LoadFromFile(EFindFile);
+      for i := 0 to Lst.Count-1 do
+        if Pos('system=', LowerCase(Lst[i])) = 1 then
+          Lst[i] := 'System=' + MapMameSystem(Copy(Lst[i], 8, MaxInt));
+      Lst.SaveToFile(EFindFile);
+    finally
+      FreeAndNil(Lst);
+    end;
+  end;
+end;
 
 function TFrmMameOptions.checkExtrasDir(const directory:String):boolean;
 begin
@@ -262,6 +470,7 @@ procedure TFrmMameOptions.FormShow(Sender: TObject);
 var
   rompathsListSerial: String;
 begin
+  CreateArcadeOnlyControls;
   BtnXMLScan.Enabled := False;
   XMLEdit.Text := StatusNoExeOrExtras;
   //grab these as we might want to send 'em to the xml scanner
@@ -374,6 +583,8 @@ var
   extrasDir : string;
   extrasDirOk : boolean;
   previousMameXMLVersion : string;
+  SysBackup : TStringList;
+  ArcadeOnly : Boolean;
 
 begin
   extrasDir := _MameExtrasDir;
@@ -416,16 +627,32 @@ begin
 
        Flags := 'mametool --scan';
        Executable := Settings.Paths.QPNodeFile;
-       //root the call in the appdir else node gets confused...
-       //change the flag of the cmd call to /C for live and /K for dev (halting)
-       RunProcess('cmd.exe /C ' +  Executable + ' ' + Flags, True, Settings.Paths.AppDir, SW_SHOWNORMAL);
+
+       //the scan rewrites systems.dat: keep a copy for "Mame Arcade only"
+       ArcadeOnly := (ChkArcadeOnly = nil) or ChkArcadeOnly.Checked;
+       SysBackup := TStringList.Create;
+       try
+         if FileExists(Settings.Paths.SystemsFile) then
+           SysBackup.LoadFromFile(Settings.Paths.SystemsFile);
+
+         //root the call in the appdir else node gets confused...
+         //change the flag of the cmd call to /C for live and /K for dev (halting)
+         RunProcess('cmd.exe /C ' +  Executable + ' ' + Flags, True, Settings.Paths.AppDir, SW_SHOWNORMAL);
+
+         TidyMameScanResults(ArcadeOnly, SysBackup);
+       finally
+         FreeAndNil(SysBackup);
+       end;
        //node should write the mamexml version into the settings now, so we need to reload the settings from disk
        Settings.LoadIni();
        if (Settings.MameXMLVersion <> '') and
         FileExists(Settings.Paths.CfgDir + 'mame.json') then
        begin
          XMLEdit.Text := 'Loaded: ' + Settings.MameXMLVersion;
-         MessageDlg('After a successful MAME XML scan, you should run a new EFind to pick up new MAME/RetroArch-Mame Home-Computer and Console Emulators', mtInformation, [mbOK], 0);
+         if ArcadeOnly then
+           MessageDlg('MAME XML scan done (Mame Arcade only): MAME''s home computer and console systems were not added.', mtInformation, [mbOK], 0)
+         else
+           MessageDlg('After a successful MAME XML scan, you should run a new EFind to pick up new MAME/RetroArch-Mame Home-Computer and Console Emulators', mtInformation, [mbOK], 0);
        end
        else
        begin
