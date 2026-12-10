@@ -98,6 +98,9 @@ type
     DatFileList : TStringList;
     EFindData : TObjectList;
     ResultList : TObjectList;
+    RecommendedList : TList;         // results whose EFind entry has Recommended=1 (not owned)
+    BtnSelRecommended : TButton;     // created at runtime in FormCreate
+    procedure BtnSelRecommendedClick(Sender: TObject);
     Function FindDats(): boolean;
     procedure LoadDats;
     
@@ -131,7 +134,32 @@ begin
 
   VTEfind.NodeDataSize := SizeOf(Pointer);
   ResultList := TObjectList.Create(True);
+  RecommendedList := TList.Create;
   DatFileList := TStringList.Create;
+
+  // "Select Recommended" button, next to "UnSelect All"; the two radio
+  // buttons move right to make room.
+  BtnSelRecommended := TButton.Create(Self);
+  BtnSelRecommended.Parent := BtnUnselectAll.Parent;
+  BtnSelRecommended.Top := BtnUnselectAll.Top;
+  BtnSelRecommended.Height := BtnUnselectAll.Height;
+  BtnSelRecommended.Width := BtnSelectall.Width + (BtnSelectall.Width div 3);
+  BtnSelRecommended.Left := BtnUnselectAll.Left + BtnUnselectAll.Width
+    + (BtnUnselectAll.Left - (BtnSelectall.Left + BtnSelectall.Width));
+  BtnSelRecommended.Caption := 'Select Recommended';
+  BtnSelRecommended.Hint := 'Per system, select only the recommended core/emulator'
+    + ' when several are found for the same program (e.g. RetroArch)';
+  BtnSelRecommended.ShowHint := True;
+  BtnSelRecommended.Enabled := False;
+  BtnSelRecommended.OnClick := BtnSelRecommendedClick;
+  i := BtnSelRecommended.Left + BtnSelRecommended.Width + 12 - RadAppend.Left;
+  if i > 0 then
+  begin
+    RadAppend.Left := RadAppend.Left + i;
+    RadAppend.Width := RadAppend.Width - i;
+    RadOverwrite.Left := RadOverwrite.Left + i;
+    RadOverwrite.Width := RadOverwrite.Width - i;
+  end;
   EFindData := TObjectList.Create(True);
 
   Ini := TMemInifile.create(MainFrm.Settings.Paths.SettingsFile);
@@ -168,6 +196,7 @@ begin
   if DatFileList <> nil then
     FreeAndNil(DatFileList);
 
+  FreeAndNil(RecommendedList);
   ResultList.Clear;
   FreeAndNil(ResultList);
 
@@ -234,7 +263,10 @@ begin
   FindEmu.Execute;
 
   If FindEmu.TotalFile > 0 then
+  begin
+    RecommendedList.Clear;
     ResultList.Clear;
+  end;
 
   for i := 0 to FindEmu.TotalFile-1 do
   begin  //start of iteration through find results
@@ -247,6 +279,8 @@ begin
         NewIndex := ResultList.Add(TQPEmu.Create);
 	      NewResult := TQPEmu(ResultList.items[NewIndex]);
         NewResult.ImportEmuFindObj(TQPEmuFindObj(EFindData[c]), FindEmu.Files[i]);
+        if TQPEmuFindObj(EFindData[c]).Recommended then
+          RecommendedList.Add(NewResult);
        // Break; removed so duplicate entries with the same filename can be found.
        end; //end of WITH block
 
@@ -261,23 +295,44 @@ begin
   If ResultList.Count > 0 then
   begin
     BtnOK.Enabled := true;
-    VTEfind.RootNodeCount := ResultList.Count;
 
-    Node := VTEfind.GetFirst;
-    while Node <> nil do
-    begin
-      SetObject(VTEfind, Node, ResultList.Items[Node.Index]);
-      VTEfind.CheckType[Node] := ctCheckBox;
-      if MainFrm.EmuList.IndexOfPath(TQPEmu(ResultList.Items[Node.Index]).Path) = -1 then
-        //emulator doesnt already exist
-        VTEfind.CheckState[Node] := csCheckedNormal
-      else
-        //path is already in the emulist, dont check it by default.
-        VTEfind.CheckState[Node] := csUnCheckedNormal;
-      Node := VTEfind.GetNextSibling(Node);
+    // The results tree has toAutoSort switched on.  If it sorts while the
+    // nodes are still being filled, nodes move around under the loop:
+    // some results end up on several nodes and others on none (e.g. three
+    // times BlastEm, no Genesis Plus GX).  So switch auto sort off while
+    // filling, count the results ourselves instead of using Node.Index,
+    // and sort once at the end.
+    VTEfind.TreeOptions.AutoOptions := VTEfind.TreeOptions.AutoOptions - [toAutoSort];
+    VTEfind.BeginUpdate;
+    try
+      VTEfind.RootNodeCount := ResultList.Count;
+
+      i := 0;
+      Node := VTEfind.GetFirst;
+      while (Node <> nil) and (i < ResultList.Count) do
+      begin
+        SetObject(VTEfind, Node, ResultList.Items[i]);
+        VTEfind.CheckType[Node] := ctCheckBox;
+        if MainFrm.EmuList.IndexOfEmu(TQPEmu(ResultList.Items[i]).Path,
+             TQPEmu(ResultList.Items[i]).Parameters, TQPEmu(ResultList.Items[i]).System) = -1 then
+          //emulator doesnt already exist
+          VTEfind.CheckState[Node] := csCheckedNormal
+        else
+          //path is already in the emulist, dont check it by default.
+          VTEfind.CheckState[Node] := csUnCheckedNormal;
+        Inc(i);
+        Node := VTEfind.GetNextSibling(Node);
+      end;
+    finally
+      VTEfind.EndUpdate;
+      VTEfind.TreeOptions.AutoOptions := VTEfind.TreeOptions.AutoOptions + [toAutoSort];
     end;
 
+    if VTEfind.Header.SortColumn > NoColumn then
+      VTEfind.SortTree(VTEfind.Header.SortColumn, VTEfind.Header.SortDirection, False);
+
     lblFound.Caption := IntToStr(ResultList.Count);
+    BtnSelRecommended.Enabled := RecommendedList.Count > 0;
   end;
 
   Finally
@@ -606,7 +661,7 @@ begin
   begin
     CurEmu := TQPEmu(GetObject(Sender, Node));
     //Check if the emulator already exists
-    if MainFrm.EmuList.IndexOfPath(CurEmu.Path) <> -1 then
+    if MainFrm.EmuList.IndexOfEmu(CurEmu.Path, CurEmu.Parameters, CurEmu.System) <> -1 then
       TargetCanvas.Font.Color := clRed;
   end;
 end;
@@ -677,6 +732,52 @@ begin
     aNode := VTEFind.GetNextSibling(aNode);
   end;
 
+end;
+
+{-----------------------------------------------------------------------------}
+
+// Checks the recommended results.  Results that share program and system
+// with others (e.g. all RetroArch cores for Sega Genesis) are only checked if
+// they are the recommended one of that group.  Results without such a group
+// (or groups without a recommended entry) keep the normal rule.  Emulators
+// that are already in QuickPlay's list are never checked.
+procedure TEmuFinder.BtnSelRecommendedClick(Sender: TObject);
+var
+  aNode, bNode : PVirtualNode;
+  CurEmu, OtherEmu : TQPEmu;
+  GroupHasRec, Check : Boolean;
+begin
+  aNode := VTEFind.GetFirst;
+  while aNode <> nil do
+  begin
+    CurEmu := TQPEmu(GetObject(VTEFind, aNode));
+    if CurEmu <> nil then
+    begin
+      GroupHasRec := False;
+      bNode := VTEFind.GetFirst;
+      while (bNode <> nil) and (not GroupHasRec) do
+      begin
+        OtherEmu := TQPEmu(GetObject(VTEFind, bNode));
+        if (OtherEmu <> nil)
+           and SameText(OtherEmu.Path, CurEmu.Path)
+           and SameText(OtherEmu.System, CurEmu.System)
+           and (RecommendedList.IndexOf(OtherEmu) <> -1) then
+          GroupHasRec := True;
+        bNode := VTEFind.GetNextSibling(bNode);
+      end;
+
+      if GroupHasRec then
+        Check := RecommendedList.IndexOf(CurEmu) <> -1
+      else
+        Check := True;
+
+      if Check and (MainFrm.EmuList.IndexOfEmu(CurEmu.Path, CurEmu.Parameters, CurEmu.System) = -1) then
+        VTEFind.CheckState[aNode] := csCheckedNormal
+      else
+        VTEFind.CheckState[aNode] := csUnCheckedNormal;
+    end;
+    aNode := VTEFind.GetNextSibling(aNode);
+  end;
 end;
 
 {-----------------------------------------------------------------------------}

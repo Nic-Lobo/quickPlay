@@ -585,7 +585,7 @@ begin
   try
 
     _AddEmuTab := Ini.ReadBool('MediaSettings', 'AddEmuTab', True);
-    _AutoMove := Ini.ReadBool('MediaSettings', 'AutoMove', True);
+    _AutoMove := Ini.ReadBool('MediaSettings', 'AutoMove', False);
     _TimePerTab := Ini.ReadInteger('MediaSettings', 'TimePerTab', 10);
     _DefaultFolderImg := TJMediaFolderImg(Ini.ReadInteger('MediaSettings', 'DefaultFolderImg', 0));
     //_TabNavigation := TJTabNavigationType(Ini.readInteger('MediaSettings', 'TabNavigation', 0));

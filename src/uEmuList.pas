@@ -28,6 +28,7 @@ type
     function GetEmuForROM(ROM: Tobject): TQPEmu;
     function  IndexOfName(name : string): integer;
     function  IndexOfPath(path : string): integer;
+    function  IndexOfEmu(const aPath, aParams, aSystem : string): integer;
     function  last(): TQPEmu;
     procedure LoadFromFile(EnableIconThread : Boolean);override;
     procedure SaveToFile();override;
@@ -407,6 +408,28 @@ begin
 
   for i := 0 to Self.Count-1 do
     if StrCompare(Self[i].path, path)=0 then
+    begin
+      result := i;
+      break;
+    end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// Finds an emulator with the same exe, parameters and system.  Needed for
+// exes like RetroArch, where one exe is a different emulator per core
+// (-L cores\...) and per system; IndexOfPath alone would see them all
+// as one emulator.
+function TQPEmuList.IndexOfEmu(const aPath, aParams, aSystem : string): integer;
+var
+  i : integer;
+begin
+  result := -1;
+
+  for i := 0 to Self.Count-1 do
+    if SameText(Self[i].path, aPath)
+       and SameText(Trim(Self[i].Parameters), Trim(aParams))
+       and SameText(Trim(Self[i].System), Trim(aSystem)) then
     begin
       result := i;
       break;

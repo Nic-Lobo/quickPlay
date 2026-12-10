@@ -19,7 +19,8 @@ type
     ShortExe,
     Verify,
     DisableScreenSaver,
-    DisableWinKey : Boolean;
+    DisableWinKey,
+    Recommended : Boolean;  // Recommended=1 in the EFind file: preferred core/emulator for its system
     Param : String;
     Compress : TStringList;
     Constructor Create();
@@ -83,6 +84,7 @@ begin
   DisableScreenSaver := Ini.ReadBool(Name, 'DisScrSvr', False);
   DisableWinKey := Ini.ReadBool(Name, 'DisWinKey', False);
   Verify := Ini.ReadBool(Name, 'Verify', False);
+  Recommended := Ini.ReadBool(Name, 'Recommended', False);
   Param := Ini.ReadString(Name, 'Param', '');
 
   CompStream := TMemoryStream.Create;

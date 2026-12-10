@@ -1,11 +1,36 @@
 unit fScanRecursive;
 
+{ Multi-Directory Scan
+
+  NL fork changes:
+  - The check box of a folder decides whether the folder is added to
+    QuickPlay (it used to mean "contains GoodMerge ROMs").  Only checked
+    folders are scanned.
+  - GoodMerge is an own column (default: no), click to toggle.
+  - New column System.  The system is detected from the folder name (all words
+    of the QuickPlay system name, or an entry in dats\SystemAliases.ini);
+    if nothing matches, the system of the parent folder is used.  The emulator
+    follows the system: the recommended one (Recommended=1 in the EFind
+    files) or else the first emulator of that system.
+  - Without an emulator the scan now uses the file extensions of the system
+    (SystemFileExts.ini), or of all systems if there is no system either;
+    before it only found archives.
+  - The folder name used in QuickPlay can be changed: click on the name, or
+    right click -> Rename / Rename as parent folder / Reset name.  "Rename as
+    parent folder" gives the folder the name of its parent and puts it in the
+    place of the parent (e.g. No-Intro\Nintendo - SNES\roms becomes
+    No-Intro\Nintendo - SNES).  Only the name in QuickPlay changes, never the
+    folder on disk.
+  - Checked folders keep the structure: parent folders that are not checked
+    are created as empty folders in QuickPlay. }
+
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms,
+  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Menus,
   VirtualTrees, VirtualTrees.Types, StdCtrls, Contnrs, JvBaseDlg, JvBrowseFolder,
-  ComCtrls, Dialogs, JvComponent, Mask, JvExMask, JvToolEdit, fJWinFontForm;
+  ComCtrls, Dialogs, JvComponent, Mask, JvExMask, JvToolEdit, fJWinFontForm,
+  uQPVTEditor;
 
 type
 
@@ -15,12 +40,24 @@ type
     FPath,
     FEmulator : String;
     FGoodMerge : Boolean;
+    FSystem : String;
+    FOrgName : String;     // folder name on disk
+    FAsParent : Boolean;   // "Rename as parent folder": takes the place of the parent in QP
   published
     Property Name : String Read FName Write FName;
     Property Path : String Read FPath Write FPath;
     Property Emulator : String Read FEmulator Write FEmulator;
     Property GoodMerge : Boolean read FGoodMerge write FGoodMerge;
+    Property System : String read FSystem write FSystem;
+    Property OrgName : String read FOrgName write FOrgName;
+    Property AsParent : Boolean read FAsParent write FAsParent;
     constructor create(name, path, emulator : String);
+  end;
+
+  // emulator combo that only lists the emulators of the folder's system
+  TQPScanEmuEdit = class(TQPVTEdit)
+  protected
+    procedure DoCustomPrepare();override;
   end;
 
   TRecursiveFrm = class(TJWinFontForm)
@@ -69,8 +106,26 @@ type
     { Private declarations }
     ScanList : TObjectList;
     RootDir : String;
+    SysWords : TStringList;        // QP system names, Objects = TStringList of their words
+    Aliases : TStringList;         // normalised folder name = system name
+    RecEmus : TStringList;         // names of recommended EFind entries
+    PopupNode : PVirtualNode;
+    MnuScan : TPopupMenu;
     procedure InitiateTree(RootPath : String);
     procedure RemoveNodeAndData(Node : PVirtualNode);
+    procedure LoadDetectionData;
+    function  DetectSystem(const FolderName : String) : String;
+    function  PickEmulator(const ASystem : String) : String;
+    procedure DetectForDir(ScanDir, ParentDir : TQPScanDir);
+    function  QPRelPath(Node : PVirtualNode) : String;
+    function  AllKnownFileExts : String;
+    function  SystemHasFileExts(const ASystem : String) : Boolean;
+    procedure VTscanMouseUp(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure MnuRenameClick(Sender: TObject);
+    procedure MnuRenameParentClick(Sender: TObject);
+    procedure MnuResetNameClick(Sender: TObject);
+    procedure MnuScanPopup(Sender: TObject);
   public
     { Public declarations }
     Property AddToDir : String Read RootDir Write RootDir;
@@ -79,18 +134,87 @@ type
 implementation
 
 uses JclStrings, uJVirtualTree, fMain, FindFile, IniFiles,
-  uRom, uJFile, uRomList, uEmuList, uQPVTEditor, uJCompression, uQPMiscTypes,
+  uRom, uJFile, uRomList, uEmuList, uJCompression, uQPMiscTypes,
   uQPCompObj, uEmuUtils;
 
 {$R *.dfm}
+
+const
+  COL_DIR = 0;
+  COL_EMU = 1;   // second column of the .dfm
+  COL_SYS = 2;   // added at runtime, shown between Directory and Emulator
+  COL_GM  = 3;   // added at runtime
+
+{-----------------------------------------------------------------------------}
+
+// lower case, accents removed, everything that is not a letter or digit
+// becomes a space, multiple spaces are reduced to one.
+function NormaliseName(const S : String) : String;
+const
+  // a-grave .. c-cedilla (Latin-1 code points), mapped to AccTo
+  AccFrom = #$E0#$E1#$E2#$E3#$E4#$E5#$E8#$E9#$EA#$EB#$EC#$ED#$EE#$EF#$F2#$F3#$F4#$F5#$F6#$F9#$FA#$FB#$FC#$FD#$FF#$F1#$E7;
+  AccTo   = 'aaaaaaeeeeiiiiooooouuuuyync';
+var
+  i, p : Integer;
+  c : Char;
+  LastSpace : Boolean;
+begin
+  Result := '';
+  LastSpace := True;
+  for i := 1 to Length(S) do
+  begin
+    c := AnsiLowerCase(S[i])[1];
+    p := Pos(c, AccFrom);
+    if p > 0 then
+      c := AccTo[p];
+    if CharInSet(c, ['a'..'z', '0'..'9']) then
+    begin
+      Result := Result + c;
+      LastSpace := False;
+    end
+    else if not LastSpace then
+    begin
+      Result := Result + ' ';
+      LastSpace := True;
+    end;
+  end;
+  Result := Trim(Result);
+end;
+
+{-----------------------------------------------------------------------------}
 
 { TQPScanDir }
 
 constructor TQPScanDir.create(name, path, emulator: String);
 begin
   FName := name;
+  FOrgName := name;
   FPath := Path;
   FEmulator := Emulator;
+  FSystem := '';
+  FGoodMerge := False;
+  FAsParent := False;
+end;
+
+{-----------------------------------------------------------------------------}
+
+{ TQPScanEmuEdit }
+
+procedure TQPScanEmuEdit.DoCustomPrepare();
+var
+  ScanDir : TQPScanDir;
+begin
+  ScanDir := TQPScanDir(GetObject(EditTree, EditNode));
+  with Edit as TComboBox do
+  begin
+    Sorted := False;
+    if (ScanDir <> nil) and (ScanDir.System <> '') then
+      MainFrm.EmuList.EmusToStrings(Items, cfEmuBySys, ScanDir.System)
+    else
+      MainFrm.EmuList.EmusToStrings(Items, cfAllEmus);
+    Items.Insert(0, '');   // no emulator
+    ItemIndex := Items.IndexOf(EditTree.Text[EditNode, EditColumn]);
+  end;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -102,6 +226,7 @@ begin
   VTScan.Clear;
   ScanList.Clear;
   ScanList.Add(TQPScanDir.create('Root Directory', RootPath, ''));
+  DetectForDir(TQPScanDir(ScanList[0]), nil);
   VTScan.RootNodeCount := 1;
   //VTScan.ValidateNode(VTScan.GetFirst, false);
   VTScan.FullExpand();
@@ -111,11 +236,73 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TRecursiveFrm.FormCreate(Sender: TObject);
+var
+  Extra : Integer;
+  Col : TVirtualTreeColumn;
+  Item : TMenuItem;
 begin
   VTScan.NodeDataSize := SizeOf(Pointer);
 
   //create the objectlist
   ScanList := TObjectlist.Create(True);
+
+  SysWords := TStringList.Create;
+  SysWords.OwnsObjects := True;
+  Aliases := TStringList.Create;
+  RecEmus := TStringList.Create;
+  RecEmus.Sorted := True;
+  RecEmus.Duplicates := dupIgnore;
+  RecEmus.CaseSensitive := False;
+  LoadDetectionData;
+
+  // more room for the new columns
+  Extra := 330;
+  Self.ClientWidth := Self.ClientWidth + Extra;
+  VTscan.Width := VTscan.Width + Extra;
+  TxtDir.Width := TxtDir.Width + Extra;
+  ProgScan.Width := ProgScan.Width + Extra;
+  BtnOK.Left := BtnOK.Left + Extra;
+  BtnCancel.Left := BtnCancel.Left + Extra;
+
+  VTscan.Header.Columns[COL_DIR].Text := 'Directory (checked = add to QuickPlay)';
+  VTscan.Header.Columns[COL_DIR].Width := 330;
+  VTscan.Header.Columns[COL_EMU].Width := 230;
+
+  Col := VTscan.Header.Columns.Add;            // COL_SYS
+  Col.Text := 'System';
+  Col.Width := 190;
+  Col.Options := VTscan.Header.Columns[COL_EMU].Options;
+
+  Col := VTscan.Header.Columns.Add;            // COL_GM
+  Col.Text := 'GoodMerge';
+  Col.Width := 75;
+  Col.Options := VTscan.Header.Columns[COL_EMU].Options;
+
+  // order on screen: Directory | System | Emulator | GoodMerge
+  VTscan.Header.Columns[COL_SYS].Position := 1;
+  VTscan.Header.Columns[COL_EMU].Position := 2;
+  VTscan.Header.Columns[COL_GM].Position := 3;
+
+  VTscan.TreeOptions.StringOptions := VTscan.TreeOptions.StringOptions + [toShowStaticText];
+
+  // clicks are handled in VTscanMouseUp (edit the clicked cell, popup menu)
+  VTscan.OnFocusChanged := nil;
+  VTscan.OnMouseUp := VTscanMouseUp;
+
+  MnuScan := TPopupMenu.Create(Self);
+  MnuScan.OnPopup := MnuScanPopup;
+  Item := TMenuItem.Create(MnuScan);
+  Item.Caption := 'Rename';
+  Item.OnClick := MnuRenameClick;
+  MnuScan.Items.Add(Item);
+  Item := TMenuItem.Create(MnuScan);
+  Item.Caption := 'Rename as parent folder';
+  Item.OnClick := MnuRenameParentClick;
+  MnuScan.Items.Add(Item);
+  Item := TMenuItem.Create(MnuScan);
+  Item.Caption := 'Reset name';
+  Item.OnClick := MnuResetNameClick;
+  MnuScan.Items.Add(Item);
 end;
 
 {-----------------------------------------------------------------------------}
@@ -124,6 +311,218 @@ procedure TRecursiveFrm.FormDestroy(Sender: TObject);
 begin
   ScanList.Clear;
   FreeAndNil(ScanList);
+  FreeAndNil(SysWords);
+  FreeAndNil(Aliases);
+  FreeAndNil(RecEmus);
+end;
+
+{-----------------------------------------------------------------------------}
+
+// Loads the QP systems, the folder name aliases and the recommended
+// EFind entries.  dats\SystemAliases.ini is created from the built-in
+// default if it is missing.
+procedure TRecursiveFrm.LoadDetectionData;
+var
+  Lst, Words, Sections : TStringList;
+  i, j : Integer;
+  AliasFile, Key : String;
+  Ini : TMemIniFile;
+  Res : TResourceStream;
+  SR : TSearchRec;
+begin
+  // systems and their words
+  if FileExists(MainFrm.Settings.Paths.SystemsFile) then
+  begin
+    Lst := TStringList.Create;
+    try
+      Lst.LoadFromFile(MainFrm.Settings.Paths.SystemsFile);
+      for i := 0 to Lst.Count-1 do
+        if Trim(Lst[i]) <> '' then
+        begin
+          Words := TStringList.Create;
+          Words.Delimiter := ' ';
+          Words.StrictDelimiter := True;
+          Words.DelimitedText := NormaliseName(Lst[i]);
+          SysWords.AddObject(Trim(Lst[i]), Words);
+        end;
+    finally
+      FreeAndNil(Lst);
+    end;
+  end;
+
+  // aliases
+  AliasFile := MainFrm.Settings.Paths.CfgDir + 'SystemAliases.ini';
+  if (not FileExists(AliasFile)) and MainFrm.Settings.AllowWrite then
+  begin
+    try
+      Res := TResourceStream.Create(HInstance, 'aliases_txt', 'TEXT');
+      try
+        Res.SaveToFile(AliasFile);
+      finally
+        FreeAndNil(Res);
+      end;
+    except
+      // no built-in default: detection works without aliases
+    end;
+  end;
+  if FileExists(AliasFile) then
+  begin
+    Ini := TMemIniFile.Create(AliasFile);
+    Lst := TStringList.Create;
+    try
+      Ini.ReadSectionValues('Aliases', Lst);
+      for i := 0 to Lst.Count-1 do
+      begin
+        Key := NormaliseName(Lst.Names[i]);
+        if (Key <> '') and (Trim(Lst.ValueFromIndex[i]) <> '') then
+          Aliases.Values[Key] := Trim(Lst.ValueFromIndex[i]);
+      end;
+    finally
+      FreeAndNil(Lst);
+      FreeAndNil(Ini);
+    end;
+  end;
+
+  // recommended EFind entries (Recommended=1)
+  if FindFirst(MainFrm.Settings.Paths.EFindDir + '*.ini', faAnyFile, SR) = 0 then
+  begin
+    try
+      repeat
+        Ini := TMemIniFile.Create(MainFrm.Settings.Paths.EFindDir + SR.Name);
+        Sections := TStringList.Create;
+        try
+          Ini.ReadSections(Sections);
+          for j := 0 to Sections.Count-1 do
+            if Ini.ReadBool(Sections[j], 'Recommended', False) then
+              RecEmus.Add(Sections[j]);
+        finally
+          FreeAndNil(Sections);
+          FreeAndNil(Ini);
+        end;
+      until FindNext(SR) <> 0;
+    finally
+      FindClose(SR);
+    end;
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// System for a folder name: exact alias, then all words of a system name
+// (the system with the most words wins), then an alias the name starts with.
+function TRecursiveFrm.DetectSystem(const FolderName : String) : String;
+var
+  N, Key : String;
+  FW, SW : TStringList;
+  i, w, BestCount, BestLen, BestAlias : Integer;
+  AllFound : Boolean;
+begin
+  Result := '';
+  N := NormaliseName(FolderName);
+  if N = '' then
+    Exit;
+
+  // 1. exact alias
+  i := Aliases.IndexOfName(N);
+  if i <> -1 then
+  begin
+    Result := Aliases.ValueFromIndex[i];
+    Exit;
+  end;
+
+  // 2. all words of a system name
+  FW := TStringList.Create;
+  try
+    FW.Delimiter := ' ';
+    FW.StrictDelimiter := True;
+    FW.DelimitedText := N;
+    BestCount := 0;
+    BestLen := 0;
+    for i := 0 to SysWords.Count-1 do
+    begin
+      SW := TStringList(SysWords.Objects[i]);
+      if SW.Count = 0 then
+        Continue;
+      AllFound := True;
+      for w := 0 to SW.Count-1 do
+        if FW.IndexOf(SW[w]) = -1 then
+        begin
+          AllFound := False;
+          Break;
+        end;
+      if AllFound and ((SW.Count > BestCount) or
+         ((SW.Count = BestCount) and (Length(SysWords[i]) > BestLen))) then
+      begin
+        Result := SysWords[i];
+        BestCount := SW.Count;
+        BestLen := Length(SysWords[i]);
+      end;
+    end;
+  finally
+    FreeAndNil(FW);
+  end;
+  if Result <> '' then
+    Exit;
+
+  // 3. name starts with an alias (e.g. "GoodN64 v3.27"), longest alias wins
+  BestAlias := -1;
+  for i := 0 to Aliases.Count-1 do
+  begin
+    Key := Aliases.Names[i];
+    if (Pos(Key + ' ', N) = 1) and
+       ((BestAlias = -1) or (Length(Key) > Length(Aliases.Names[BestAlias]))) then
+      BestAlias := i;
+  end;
+  if BestAlias <> -1 then
+    Result := Aliases.ValueFromIndex[BestAlias];
+end;
+
+{-----------------------------------------------------------------------------}
+
+// Emulator for a system: the recommended one if there is one, else the first.
+function TRecursiveFrm.PickEmulator(const ASystem : String) : String;
+var
+  Emus : TStringList;
+  i, j : Integer;
+begin
+  Result := '';
+  if ASystem = '' then
+    Exit;
+  Emus := TStringList.Create;
+  try
+    MainFrm.EmuList.EmusToStrings(Emus, cfEmuBySys, ASystem);
+    if Emus.Count = 0 then
+      Exit;
+    Result := Emus[0];
+    for i := 0 to Emus.Count-1 do
+      for j := 0 to RecEmus.Count-1 do
+        // emulator names can have a suffix (" 1", " Win32") added by QP
+        if SameText(Emus[i], RecEmus[j]) or
+           (Pos(AnsiLowerCase(RecEmus[j]) + ' ', AnsiLowerCase(Emus[i])) = 1) then
+        begin
+          Result := Emus[i];
+          Exit;
+        end;
+  finally
+    FreeAndNil(Emus);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TRecursiveFrm.DetectForDir(ScanDir, ParentDir : TQPScanDir);
+begin
+  if ScanDir = nil then
+    Exit;
+  if ParentDir = nil then
+    ScanDir.System := DetectSystem(ExtractFileName(ExcludeTrailingPathDelimiter(ScanDir.Path)))
+  else
+  begin
+    ScanDir.System := DetectSystem(ScanDir.OrgName);
+    if ScanDir.System = '' then
+      ScanDir.System := ParentDir.System;   // includes the name of the parent folder
+  end;
+  ScanDir.Emulator := PickEmulator(ScanDir.System);
 end;
 
 {-----------------------------------------------------------------------------}
@@ -131,6 +530,8 @@ end;
 procedure TRecursiveFrm.VTscanInitNode(Sender: TBaseVirtualTree;
   ParentNode, Node: PVirtualNode;
   var InitialStates: TVirtualNodeInitStates);
+var
+  CurDir : TQPScanDir;
 begin
 
   If VTScan.GetNodeLevel(Node) = 0 then
@@ -139,7 +540,11 @@ begin
     Include(InitialStates, ivsExpanded);
   end;
 
-  if HasSubDirs(TQPScanDir(ScanList.Last).Path) then
+  CurDir := TQPScanDir(GetObject(Sender, Node));
+  if CurDir = nil then
+    CurDir := TQPScanDir(ScanList.Last);
+
+  if HasSubDirs(CurDir.Path) then
   begin
     Include(InitialStates, ivsHasChildren);
     //Include(InitialStates, ivsExpanded);
@@ -176,6 +581,7 @@ begin
           begin
             ChildNode := Sender.AddChild(Node);
             ScanList.Add(TQPScanDir.create(SR.Name, NewName, ''));
+            DetectForDir(TQPScanDir(ScanList.Last), CurDir);
             SetObject(Sender, ChildNode, ScanList.Last);
             Sender.ValidateNode(Node, False);
           end;
@@ -198,25 +604,68 @@ end;
 procedure TRecursiveFrm.VTscanNewText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; NewText: string);
 
-  Procedure RecursiveSet(aNode : PvirtualNode; Emu : String);
+  Procedure RecursiveSetEmu(aNode : PvirtualNode; Emu : String);
   begin
     While aNode <> nil do
     begin
       TQPScanDir(GetObject(Sender, aNode)).Emulator := Emu;
       If Sender.ChildCount[aNode] > 0 then
-        RecursiveSet(Sender.GetFirstChild(aNode), Emu);
+        RecursiveSetEmu(Sender.GetFirstChild(aNode), Emu);
       aNode := Sender.GetNextSibling(aNode);
     end;//end of WHILE
   end;
 
+  Procedure RecursiveSetSys(aNode : PvirtualNode; Sys, Emu : String);
+  begin
+    While aNode <> nil do
+    begin
+      TQPScanDir(GetObject(Sender, aNode)).System := Sys;
+      TQPScanDir(GetObject(Sender, aNode)).Emulator := Emu;
+      If Sender.ChildCount[aNode] > 0 then
+        RecursiveSetSys(Sender.GetFirstChild(aNode), Sys, Emu);
+      aNode := Sender.GetNextSibling(aNode);
+    end;//end of WHILE
+  end;
+
+var
+  ScanDir : TQPScanDir;
+  i : Integer;
 begin
 
-  If (Node <> nil) then
-  begin
-    TQPScanDir(GetObject(Sender, Node)).Emulator := NewText;
-    if ChkSetChild.Checked then
-      RecursiveSet(Sender.GetFirstChild(Node), NewText);
+  If (Node = nil) then
+    Exit;
+  ScanDir := TQPScanDir(GetObject(Sender, Node));
+  if ScanDir = nil then
+    Exit;
+
+  case Column of
+    COL_DIR:
+      begin
+        NewText := Trim(NewText);
+        // no characters that are not allowed in folder names
+        for i := 1 to Length(NewText) do
+          if CharInSet(NewText[i], ['\', '/', ':', '*', '?', '"', '<', '>', '|']) then
+            NewText[i] := '-';
+        if NewText <> '' then
+          ScanDir.Name := NewText;
+      end;
+
+    COL_SYS:
+      begin
+        ScanDir.System := NewText;
+        ScanDir.Emulator := PickEmulator(NewText);
+        if ChkSetChild.Checked then
+          RecursiveSetSys(Sender.GetFirstChild(Node), ScanDir.System, ScanDir.Emulator);
+      end;
+
+    COL_EMU:
+      begin
+        ScanDir.Emulator := NewText;
+        if ChkSetChild.Checked then
+          RecursiveSetEmu(Sender.GetFirstChild(Node), NewText);
+      end;
   end;
+  Sender.Invalidate;
 
 end;
 
@@ -225,10 +674,30 @@ end;
 procedure TRecursiveFrm.VTscanGetText(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; TextType: TVSTTextType;
   var CellText: string);
+var
+  ScanDir : TQPScanDir;
 begin
+  CellText := '';
+  ScanDir := TQPScanDir(GetObject(Sender, Node));
+  if ScanDir = nil then
+    Exit;
   Case Column of
-  0: CellText := TQPScanDir(GetObject(Sender, Node)).Name;
-  1: CellText := TQPScanDir(GetObject(Sender, Node)).Emulator;
+  COL_DIR: if TextType = ttNormal then
+             CellText := ScanDir.Name
+           else
+           begin
+             // static text behind the name (toShowStaticText): shows renamed folders
+             if ScanDir.AsParent then
+               CellText := '[replaces parent: ' + ScanDir.OrgName + ']'
+             else if (ScanDir.Name <> ScanDir.OrgName) and (Sender.GetNodeLevel(Node) > 0) then
+               CellText := '[' + ScanDir.OrgName + ']';
+           end;
+  COL_EMU: CellText := ScanDir.Emulator;
+  COL_SYS: CellText := ScanDir.System;
+  COL_GM:  if ScanDir.GoodMerge then
+             CellText := 'Yes'
+           else
+             CellText := 'No';
   end;
 end;
 
@@ -237,35 +706,31 @@ end;
 procedure TRecursiveFrm.VTscanChecked(Sender: TBaseVirtualTree;
   Node: PVirtualNode);
 
-  Procedure RecursiveSet(aNode : PvirtualNode; InGM : Boolean);
+  Procedure RecursiveSet(aNode : PvirtualNode; DoAdd : Boolean);
   begin
     While aNode <> nil do
     begin
-      TQPScanDir(GetObject(Sender, aNode)).GoodMerge := InGM;
-      if inGM then
+      if DoAdd then
         Sender.CheckState[aNode] := csCheckedNormal
       else
         Sender.CheckState[aNode] := csUncheckedNormal;
-        
+
       If Sender.ChildCount[aNode] > 0 then
-        RecursiveSet(Sender.GetFirstChild(aNode), InGM);
+        RecursiveSet(Sender.GetFirstChild(aNode), DoAdd);
       aNode := Sender.GetNextSibling(aNode);
     end;//end of WHILE
   end;
 
 begin
 
-  If (Node <> nil) then
+  // the check box now means: add this folder to QuickPlay
+  If (Node <> nil) and ChkSetChild.Checked then
   begin
-    TQPScanDir(GetObject(Sender, Node)).GoodMerge := Sender.CheckState[Node] = csCheckedNormal;
-    if ChkSetChild.Checked then
-    begin
-      Sender.BeginUpdate;
-      try
-        RecursiveSet(Sender.GetFirstChild(Node), Sender.CheckState[Node] = csCheckedNormal);
-      finally
-        Sender.EndUpdate;
-      end;
+    Sender.BeginUpdate;
+    try
+      RecursiveSet(Sender.GetFirstChild(Node), Sender.CheckState[Node] = csCheckedNormal);
+    finally
+      Sender.EndUpdate;
     end;
   end;
 end;
@@ -275,9 +740,11 @@ end;
 procedure TRecursiveFrm.VTscanCreateEditor(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; out EditLink: IVTEditLink);
 begin
-  { Create one of my EditLinks }
-  if Column = 1 then
-    EditLink := TQPVTEdit.Create(qpeComboEmu);
+  case Column of
+    COL_DIR: EditLink := TQPVTEdit.Create(qpeEdit);
+    COL_SYS: EditLink := TQPVTEdit.Create(qpeComboSys);
+    COL_EMU: EditLink := TQPScanEmuEdit.Create(qpeCombo);
+  end;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -294,7 +761,7 @@ procedure TRecursiveFrm.VTscanGetImageIndex(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Kind: TVTImageKind; Column: TColumnIndex;
   var Ghosted: Boolean; var ImageIndex: Integer);
 begin
-  If Column = 0 then
+  If Column = COL_DIR then
     case Kind of
       ikNormal: ImageIndex := 0;
       ikSelected: ImageIndex := 1;
@@ -306,7 +773,9 @@ end;
 procedure TRecursiveFrm.VTscanEditing(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex; var Allowed: Boolean);
 begin
-  Allowed := (Column = 1);
+  // the root folder keeps its name: it is the folder selected in QuickPlay
+  Allowed := (Column = COL_SYS) or (Column = COL_EMU) or
+             ((Column = COL_DIR) and (Sender.GetNodeLevel(Node) > 0));
 end;
 
 {-----------------------------------------------------------------------------}
@@ -331,7 +800,120 @@ begin
 
     VTScan.EndUpdate;
 
-  End;
+  End
+  else if (VTScan.FocusedNode <> nil) and (Key = VK_F2) then
+    VTScan.EditNode(VTScan.FocusedNode, COL_DIR);
+end;
+
+{-----------------------------------------------------------------------------}
+
+// Left click on a cell: edit it (name, system, emulator) or toggle GoodMerge.
+// Right click: popup menu with the rename functions.
+procedure TRecursiveFrm.VTscanMouseUp(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+
+  Procedure RecursiveGM(aNode : PvirtualNode; GM : Boolean);
+  begin
+    While aNode <> nil do
+    begin
+      TQPScanDir(GetObject(VTscan, aNode)).GoodMerge := GM;
+      If VTscan.ChildCount[aNode] > 0 then
+        RecursiveGM(VTscan.GetFirstChild(aNode), GM);
+      aNode := VTscan.GetNextSibling(aNode);
+    end;
+  end;
+
+var
+  Hit : THitInfo;
+  ScanDir : TQPScanDir;
+  P : TPoint;
+begin
+  VTscan.GetHitTestInfoAt(X, Y, True, Hit);
+  if Hit.HitNode = nil then
+    Exit;
+
+  if Button = mbRight then
+  begin
+    PopupNode := Hit.HitNode;
+    VTscan.FocusedNode := Hit.HitNode;
+    VTscan.Selected[Hit.HitNode] := True;
+    P := VTscan.ClientToScreen(Point(X, Y));
+    MnuScan.Popup(P.X, P.Y);
+    Exit;
+  end;
+
+  if Button <> mbLeft then
+    Exit;
+  // check box and expand button keep their normal function
+  if (hiOnItemCheckbox in Hit.HitPositions) or (hiOnItemButton in Hit.HitPositions) then
+    Exit;
+
+  case Hit.HitColumn of
+    COL_GM:
+      begin
+        ScanDir := TQPScanDir(GetObject(VTscan, Hit.HitNode));
+        if ScanDir <> nil then
+        begin
+          ScanDir.GoodMerge := not ScanDir.GoodMerge;
+          if ChkSetChild.Checked then
+            RecursiveGM(VTscan.GetFirstChild(Hit.HitNode), ScanDir.GoodMerge);
+          VTscan.Invalidate;
+        end;
+      end;
+    COL_DIR, COL_SYS, COL_EMU:
+      if (Hit.HitColumn <> COL_DIR) or (hiOnItemLabel in Hit.HitPositions) then
+        VTscan.EditNode(Hit.HitNode, Hit.HitColumn);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TRecursiveFrm.MnuScanPopup(Sender: TObject);
+var
+  Level : Integer;
+begin
+  if PopupNode = nil then
+    Level := -1
+  else
+    Level := VTscan.GetNodeLevel(PopupNode);
+  MnuScan.Items[0].Enabled := Level > 0;    // Rename
+  MnuScan.Items[1].Enabled := Level > 1;    // Rename as parent folder (not for the root's children)
+  MnuScan.Items[2].Enabled := Level > 0;    // Reset name
+end;
+
+procedure TRecursiveFrm.MnuRenameClick(Sender: TObject);
+begin
+  if PopupNode <> nil then
+    VTscan.EditNode(PopupNode, COL_DIR);
+end;
+
+procedure TRecursiveFrm.MnuRenameParentClick(Sender: TObject);
+var
+  ScanDir, ParentDir : TQPScanDir;
+begin
+  if (PopupNode = nil) or (VTscan.GetNodeLevel(PopupNode) < 2) then
+    Exit;
+  ScanDir := TQPScanDir(GetObject(VTscan, PopupNode));
+  ParentDir := TQPScanDir(GetObject(VTscan, PopupNode.Parent));
+  if (ScanDir = nil) or (ParentDir = nil) then
+    Exit;
+  ScanDir.Name := ParentDir.Name;
+  ScanDir.AsParent := True;
+  VTscan.Invalidate;
+end;
+
+procedure TRecursiveFrm.MnuResetNameClick(Sender: TObject);
+var
+  ScanDir : TQPScanDir;
+begin
+  if PopupNode = nil then
+    Exit;
+  ScanDir := TQPScanDir(GetObject(VTscan, PopupNode));
+  if ScanDir = nil then
+    Exit;
+  ScanDir.Name := ScanDir.OrgName;
+  ScanDir.AsParent := False;
+  VTscan.Invalidate;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -355,6 +937,8 @@ begin
 
   end;
 
+  if PopupNode = Node then
+    PopupNode := nil;
   VTScan.DeleteNode(Node);
 end;
 
@@ -363,13 +947,8 @@ end;
 procedure TRecursiveFrm.VTscanBeforeCellPaint(Sender: TBaseVirtualTree; TargetCanvas: TCanvas;
   Node: PVirtualNode; Column: TColumnIndex;  CellPaintMode: TVTCellPaintMode; CellRect: TRect);
 begin
-  If (Column = 1) then
-  begin
-    ComboBox1.Width := TVirtualStringTree(Sender).Header.Columns[Column].Width;
-    Windows.OffsetWindowOrgEx(TargetCanvas.Handle, -CellRect.Left, -CellRect.Top, nil);
-    SendMessage(ComboBox1.Handle, WM_PRINT, wParam(TargetCanvas.Handle), PRF_CLIENT or PRF_NONCLIENT);
-    Windows.OffsetWindowOrgEx(TargetCanvas.Handle, CellRect.Left, CellRect.Top, nil);
-  end;
+  // the cells used to be painted as combo boxes here; the columns are now
+  // edited by clicking on them, so nothing to paint.
 end;
 
 {-----------------------------------------------------------------------------}
@@ -377,9 +956,89 @@ end;
 procedure TRecursiveFrm.VTscanFocusChanged(Sender: TBaseVirtualTree;
   Node: PVirtualNode; Column: TColumnIndex);
 begin
-  If (Node <> nil) then
-  begin
-    VTScan.EditNode(Node, 1);
+  // no longer used (see VTscanMouseUp); kept because the .dfm refers to it
+end;
+
+{-----------------------------------------------------------------------------}
+
+// Relative path of a node in QuickPlay, built from the (possibly renamed)
+// names.  "Rename as parent folder" puts the node in place of its parent.
+function TRecursiveFrm.QPRelPath(Node : PVirtualNode) : String;
+var
+  ParentRel : String;
+  ScanDir : TQPScanDir;
+begin
+  Result := '';
+  if (Node = nil) or (VTscan.GetNodeLevel(Node) = 0) then
+    Exit;
+  ScanDir := TQPScanDir(GetObject(VTscan, Node));
+  ParentRel := QPRelPath(Node.Parent);
+  if ScanDir.AsParent then
+    ParentRel := ExtractFilePath(ExcludeTrailingPathDelimiter(ParentRel));
+  if ParentRel = '' then
+    Result := ScanDir.Name
+  else
+    Result := IncludeTrailingPathDelimiter(ParentRel) + ScanDir.Name;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// True if SystemFileExts.ini has a section with file extensions for the system
+function TRecursiveFrm.SystemHasFileExts(const ASystem : String) : Boolean;
+var
+  Ini : TMemIniFile;
+begin
+  Result := False;
+  if (ASystem = '') or not FileExists(MainFrm.Settings.Paths.SysFileExtFile) then
+    Exit;
+  Ini := TMemIniFile.Create(MainFrm.Settings.Paths.SysFileExtFile);
+  try
+    Result := Ini.SectionExists(ASystem);
+  finally
+    FreeAndNil(Ini);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// archives plus the extensions of all systems in SystemFileExts.ini
+function TRecursiveFrm.AllKnownFileExts : String;
+var
+  Ini : TMemIniFile;
+  Sections, Values, Exts : TStringList;
+  s, v : Integer;
+  Ext : String;
+begin
+  Result := uQPCompObj.Compression.SupportedFileExtsForFind;
+  if not FileExists(MainFrm.Settings.Paths.SysFileExtFile) then
+    Exit;
+  Ini := TMemIniFile.Create(MainFrm.Settings.Paths.SysFileExtFile);
+  Sections := TStringList.Create;
+  Values := TStringList.Create;
+  Exts := TStringList.Create;
+  try
+    Exts.Sorted := True;
+    Exts.Duplicates := dupIgnore;
+    Exts.CaseSensitive := False;
+    Ini.ReadSections(Sections);
+    for s := 0 to Sections.Count-1 do
+    begin
+      Ini.ReadSection(Sections[s], Values);
+      for v := 0 to Values.Count-1 do
+        if not AnsiSameText(Values[v], 'addCompression') then
+        begin
+          Ext := Trim(Ini.ReadString(Sections[s], Values[v], ''));
+          if Ext <> '' then
+            Exts.Add(Ext);
+        end;
+    end;
+    for s := 0 to Exts.Count-1 do
+      Result := Result + Exts[s] + ';';
+  finally
+    FreeAndNil(Exts);
+    FreeAndNil(Values);
+    FreeAndNil(Sections);
+    FreeAndNil(Ini);
   end;
 end;
 
@@ -387,21 +1046,23 @@ end;
 
 procedure TRecursiveFrm.BtnOKClick(Sender: TObject);
 var
-  i : Integer;
   Ini : TMemIniFile;
-  SavePath : String;
+  SavePath, BasePath : String;
   TmpList : TQPROMlist;
   OldCursor : TCursor;
   FFilter : String;
-
+  AllExts : String;
   ForSys : String;
   FilterSave : TMemoryStream;
   FilterA : AnsiString;
+  Node : PVirtualNode;
+  ScanDir : TQPScanDir;
+  UsedPaths : TStringList;
+  n, EmuIdx : Integer;
 begin
 
   //time to do all the hard work.
-  //by this stage we should have an objectlist full of directories
-  //to scan, if the objectlist is empty then we do nothing.
+  //only the checked folders are added to QuickPlay.
 
   If ScanList.Count > 0 then
   Begin
@@ -413,105 +1074,133 @@ begin
     //use a try here so we can reset the cursor IF there is a problem
     try
 
-    //now set up the progress bar
-    ProgScan.Position := 0;
-    ProgScan.Max := ScanList.Count;
-
     //ensure we got a valid directory to work with.
     If RootDir = '' then
       exit;
 
-    //create the findfile object, and set up common settings
+    //now set up the progress bar
+    ProgScan.Position := 0;
+    ProgScan.Max := ScanList.Count;
+    AllExts := '';
+
+    UsedPaths := TStringList.Create;
     TmpList := TQPROMlist.Create(MainFrm.Settings.AllowWrite);
     Try
-      //now we want to loop through each of the objects
-      For i := 0 to ScanList.Count-1 do
+      UsedPaths.CaseSensitive := False;
+
+      Node := VTscan.GetFirst;
+      while Node <> nil do
       begin
+        ScanDir := TQPScanDir(GetObject(VTscan, Node));
 
-        //first thing to do is create the directory for the new data file.
-        SavePath := RootDir + StrAfter(IncludeTrailingPathDelimiter(TxtDir.Text),TQPScanDir(ScanList.Items[i]).Path);
-
-        //if the directory doesnt exist - create it.
-        If not DirectoryExists(SavePath) then
-          CreateDir(SavePath);
-
-        FFilter := '';
-
-        //works out the filter based on what is in the SysFileExtensions ini file.
-        if TQPScanDir(ScanList.Items[i]).Emulator = '' then
-          FFilter := uQPCompObj.Compression.SupportedFileExtsForFind
-        else
+        if (ScanDir <> nil) and (VTscan.CheckState[Node] = csCheckedNormal) then
         begin
-          //at this point we load the file and work based on its contents.
-          
-          ForSys := MainFrm.EmuList[MainFrm.EmuList.IndexOfName(TQPScanDir(ScanList.Items[i]).Emulator)].System;
-          fFilter := uEmuUtils.FileExtsForSystem(ForSys);
-        end;
 
-        TmpList.FileName := includeTrailingPathDelimiter(SavePath)+DefaultFileName;
-        TmpList.AddFromDirs(TQPScanDir(ScanList.Items[i]).Path, FFilter, False, False,
-                            TQPScanDir(ScanList.Items[i]).Emulator, '', lmNone, False);
-
-        TmpList.Clear;
-
-        Ini := TMemIniFile.Create(includeTrailingPathDelimiter(SavePath)+'folders.ini');
-        try
-
-          //now set up the directory mirroring if required.
-          if ChkAutoMirror.Checked then
+          //the directory for the new data file, from the names in QuickPlay
+          BasePath := IncludeTrailingPathDelimiter(RootDir) + QPRelPath(Node);
+          SavePath := BasePath;
+          //two folders with the same name in QuickPlay: number the second one
+          n := 2;
+          while UsedPaths.IndexOf(ExcludeTrailingPathDelimiter(SavePath)) <> -1 do
           begin
+            SavePath := ExcludeTrailingPathDelimiter(BasePath) + ' (' + IntToStr(n) + ')';
+            Inc(n);
+          end;
+          UsedPaths.Add(ExcludeTrailingPathDelimiter(SavePath));
 
-            Ini.Clear;
-            Ini.WriteBool('Mirror', 'ChkMirror', true);
-            Ini.WriteString('Mirror', 'TxtDir', TQPScanDir(ScanList.Items[i]).Path);
-            Ini.WriteString('Mirror', 'CmbEmu', TQPScanDir(ScanList.Items[i]).Emulator);
-            //save what is in FFilter into a stream and then dump into registry.
-            FilterSave := TMemoryStream.Create;
-            try
-              JCLStrings.StrReplace(FFilter, ';', #13#10, [rfIgnoreCase, rfReplaceAll]);
-              //stored as ANSI text, like the folder options dialog reads/writes it
-              FilterA := AnsiString(FFilter);
-              FilterSave.WriteBuffer(FilterA[1], Length(FilterA));
-              FilterSave.Position := 0;
-              Ini.WriteBinaryStream('Mirror', 'LstFilter', FilterSave);
-              //Ini.WriteString('Mirror', 'LstFilter', '2A2E7A69700D0A');
-            finally
-              FreeAndNil(FilterSave);
-            end;
-            
-            if MainFrm.Settings.AllowWrite then
-              Ini.UpdateFile;
+          //create the directory and the (unchecked) parent folders.
+          If not DirectoryExists(SavePath) then
+            ForceDirectories(SavePath);
 
-          end;  //end of Directory Mirror setup.
-
-          if TQPScanDir(ScanList.Items[i]).GoodMerge then
+          //works out the filter: extensions of the system, without a system
+          //the extensions of all systems (before only archives were found)
+          ForSys := ScanDir.System;
+          if (ForSys = '') and (ScanDir.Emulator <> '') then
           begin
-            //GoodMerge Compatibility setting
-            Ini.WriteBool('GoodMerge', 'GoodMergeCompat', true);
-            Ini.WriteString('GoodMerge', 'pref1', '(U)');
-            Ini.WriteString('GoodMerge', 'pref2', '(E)');
-            Ini.WriteString('GoodMerge', 'pref3', '(J)');
-            if MainFrm.Settings.AllowWrite then
-              Ini.UpdateFile;
+            EmuIdx := MainFrm.EmuList.IndexOfName(ScanDir.Emulator);
+            if EmuIdx <> -1 then
+              ForSys := MainFrm.EmuList[EmuIdx].System;
           end;
 
-        Finally
-          FreeAndNil(Ini);
-        end;
+          FFilter := '';
+          // without an own section FileExtsForSystem would only give archives
+          if SystemHasFileExts(ForSys) then
+            FFilter := uEmuUtils.FileExtsForSystem(ForSys);
+          if FFilter = '' then
+          begin
+            if AllExts = '' then
+              AllExts := AllKnownFileExts;
+            FFilter := AllExts;
+          end;
+
+          TmpList.FileName := includeTrailingPathDelimiter(SavePath)+DefaultFileName;
+          TmpList.AddFromDirs(ScanDir.Path, FFilter, False, False,
+                              ScanDir.Emulator, '', lmNone, False);
+
+          TmpList.Clear;
+
+          Ini := TMemIniFile.Create(includeTrailingPathDelimiter(SavePath)+'folders.ini');
+          try
+
+            //now set up the directory mirroring if required.
+            if ChkAutoMirror.Checked then
+            begin
+
+              Ini.Clear;
+              Ini.WriteBool('Mirror', 'ChkMirror', true);
+              Ini.WriteString('Mirror', 'TxtDir', ScanDir.Path);
+              Ini.WriteString('Mirror', 'CmbEmu', ScanDir.Emulator);
+              //save what is in FFilter into a stream and then dump into registry.
+              FilterSave := TMemoryStream.Create;
+              try
+                JCLStrings.StrReplace(FFilter, ';', #13#10, [rfIgnoreCase, rfReplaceAll]);
+                //stored as ANSI text, like the folder options dialog reads/writes it
+                FilterA := AnsiString(FFilter);
+                if Length(FilterA) > 0 then
+                  FilterSave.WriteBuffer(FilterA[1], Length(FilterA));
+                FilterSave.Position := 0;
+                Ini.WriteBinaryStream('Mirror', 'LstFilter', FilterSave);
+              finally
+                FreeAndNil(FilterSave);
+              end;
+
+              if MainFrm.Settings.AllowWrite then
+                Ini.UpdateFile;
+
+            end;  //end of Directory Mirror setup.
+
+            if ScanDir.GoodMerge then
+            begin
+              //GoodMerge Compatibility setting
+              Ini.WriteBool('GoodMerge', 'GoodMergeCompat', true);
+              Ini.WriteString('GoodMerge', 'pref1', '(U)');
+              Ini.WriteString('GoodMerge', 'pref2', '(E)');
+              Ini.WriteString('GoodMerge', 'pref3', '(J)');
+              if MainFrm.Settings.AllowWrite then
+                Ini.UpdateFile;
+            end;
+
+          Finally
+            FreeAndNil(Ini);
+          end;
+
+        end; //end of IF checked
+
         //step the progress bar
         ProgScan.StepIt;
-
-      end; //end of FOR objectlist loop.
+        Node := VTscan.GetNext(Node);
+      end; //end of WHILE through the tree.
 
     Finally
       FreeAndNil(TmpList);
+      FreeAndNil(UsedPaths);
     end;
 
     //restore the cursor
     Finally
       Screen.Cursor := OldCursor;
     end;
-    
+
   End; //end of IF scanlist.count <> 0
 
 end;

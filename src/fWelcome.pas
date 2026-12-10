@@ -90,7 +90,12 @@ begin
   Multi := TRecursiveFrm.Create(Self);
   try
 
-    Multi.AddToDir := MainFrm.Settings.Paths.ROMsDir;
+    // add into the QuickPlay folder that QP creates for a new installation
+    // (data\quickplay), like the Multi-Directory Scan from the menu does
+    // into the selected folder
+    Multi.AddToDir := MainFrm.Settings.Paths.ROMsDir + 'quickplay\';
+    if not DirectoryExists(Multi.AddToDir) then
+      ForceDirectories(Multi.AddToDir);
     if Multi.ShowModal = mrOK then
       BtnNext.Click;
     

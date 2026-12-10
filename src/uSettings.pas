@@ -275,6 +275,18 @@ uses Windows, JCLFileUtils, JCLStrings, fMain, uJFile, uRom,
      JclSysInfo, uJUtilities, uQPConst, uJCompression, uJVirtualTree,
      uQPCompObj, ujMiscResourceStrs;
 
+const
+  // Restomod defaults for a new installation (no settings.ini values yet):
+  // width and position of the 15 ROM list columns and the window size.
+  DEF_COL_SIZE : array[0..14] of Integer =
+    (242, 83, 284, 101, 159, 50, 97, 101, 76, 105, 52, 97, 94, 75, 90);
+  DEF_COL_POS : array[0..14] of Integer =
+    (0, 4, 11, 10, 9, 2, 7, 12, 5, 13, 8, 3, 1, 6, 14);
+  DEF_WIN_LEFT = 364;
+  DEF_WIN_TOP = 156;
+  DEF_WIN_WIDTH = 1704;
+  DEF_WIN_HEIGHT = 1125;
+
 
 {-----------------------------------------------------------------------------}
 
@@ -643,10 +655,11 @@ begin
   //create sensible defaults for the type of layout sent in.
   Case Layout of
     qpwNormal :       begin
-                        Defaults[0] := 185;
-                        Defaults[1] := 374;
-                        Defaults[2] := 161;
-                        Defaults[3] := 374;
+                        // Restomod defaults (window 1704 x 1125)
+                        Defaults[0] := 753;    // ImgHorz
+                        Defaults[1] := 1047;   // ImgVert
+                        Defaults[2] := 287;    // DirHorz
+                        Defaults[3] := 1047;   // DirVert
                       end;
     qpwVertical :     begin
                         Defaults[0] := 800;
@@ -853,6 +866,19 @@ begin
         If Ini.ValueExists('ColPos', IntToStr(I)) = false then
           AllPos := False;
 
+      //no saved column order at all (new installation): use the defaults
+      if (not AllPos) and (not Ini.SectionExists('ColPos')) and
+         (Header.Columns.Count = Length(DEF_COL_POS)) then
+      begin
+        For nTargetPos := 0 to Header.Columns.Count-1 do
+          For I := 0 to Header.Columns.Count-1 do
+            if DEF_COL_POS[I] = nTargetPos then
+            begin
+              Header.Columns.Items[I].Position := nTargetPos;
+              Break;
+            end;
+      end;
+
       if AllPos then
       begin
         //Setting Position moves the other columns along, so setting them in
@@ -870,6 +896,12 @@ begin
               Break;
             end;
       end;
+
+      //no saved column sizes at all (new installation): use the defaults
+      if (not Ini.SectionExists('ColSize')) and
+         (Header.Columns.Count = Length(DEF_COL_SIZE)) then
+        For i := 0 to Header.Columns.Count-1 do
+          Header.Columns[i].Width := DEF_COL_SIZE[i];
 
       //If Column Save is turned on then load the sizes from Ini
       if _bSaveCols then
@@ -1462,10 +1494,32 @@ begin
    Ini := TMemIniFile.Create(Paths.SettingsFile);
    try
      //Set the window size to values stored in Ini File
-     Top := Ini.ReadInteger('Windows','Top', 130);
-     Left := Ini.ReadInteger('Windows', 'Left', 200);
-     Width := Ini.ReadInteger('Windows', 'Width', 800);
-     Height := Ini.ReadInteger('Windows', 'Height', 450);
+     if Ini.ValueExists('Windows', 'Width') then
+     begin
+       Top := Ini.ReadInteger('Windows','Top', 130);
+       Left := Ini.ReadInteger('Windows', 'Left', 200);
+       Width := Ini.ReadInteger('Windows', 'Width', 800);
+       Height := Ini.ReadInteger('Windows', 'Height', 450);
+     end
+     else
+     begin
+       //new installation: default position and size; on a smaller screen
+       //at most the work area and centred
+       Left := DEF_WIN_LEFT;
+       Top := DEF_WIN_TOP;
+       Width := DEF_WIN_WIDTH;
+       Height := DEF_WIN_HEIGHT;
+       if Width > Screen.WorkAreaWidth then
+         Width := Screen.WorkAreaWidth;
+       if Height > Screen.WorkAreaHeight then
+         Height := Screen.WorkAreaHeight;
+       if (Left + Width > Screen.WorkAreaLeft + Screen.WorkAreaWidth) or
+          (Top + Height > Screen.WorkAreaTop + Screen.WorkAreaHeight) then
+       begin
+         Left := Screen.WorkAreaLeft + (Screen.WorkAreaWidth - Width) div 2;
+         Top := Screen.WorkAreaTop + (Screen.WorkAreaHeight - Height) div 2;
+       end;
+     end;
      MainFrm.SetBounds(Left, Top, Width, Height);
 
      If Ini.ReadBool('Windows', 'IsMaximised', false) then
@@ -1505,7 +1559,7 @@ end;
 Procedure TQPSettings.LoadMediaPanelSettings(Ini : TMemIniFile);
 begin
   _bVideoEnabled := Ini.ReadBool('MediaPanel', 'VideoEnabled', True);
-  _bRandomEnabled := Ini.ReadBool('MediaPanel', 'RandomEnabled', True);
+  _bRandomEnabled := Ini.ReadBool('MediaPanel', 'RandomEnabled', False);
   _iRandomDelay := Ini.ReadInteger('MediaPanel', 'RandomDelay', 30);
   if _iRandomDelay < 5 then
     _iRandomDelay := 5;
