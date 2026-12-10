@@ -224,7 +224,7 @@ type
 
 implementation
 
-uses JCLStrings, IniFiles, fMain, fMediaAddDefaultTab,
+uses JCLStrings, IniFiles, fMain, fMediaAddDefaultTab, ujImages,
      uFolderDialog;
 
 {$R *.dfm}
@@ -1387,8 +1387,8 @@ begin
   Row := MakeRow(TabPopulate);
   Row.Height := 46;
   Row.Align := alBottom;
-  Lbl := MakeLabel(Row, 'Populate takes the paths of the selected tab that end with its folder and adds the' + #13#10 +
-                        'matching folders to the other enabled tabs. Only existing folders are added.');
+  Lbl := MakeLabel(Row, 'Populate takes the paths of the selected tab that end with its folder and adds the matching' + #13#10 +
+                        'existing folders to the other tabs. Disabled tabs with images in their folders are enabled.');
   Lbl.Font.Color := clGrayText;
 
   MemPopAll := TMemo.Create(Self);
@@ -2065,11 +2065,34 @@ begin
   end;
 end;
 
+// true if the folder holds at least one image (or a zip of images)
+function FolderHasImages(const aFolder : String) : Boolean;
+var
+  SR : TSearchRec;
+begin
+  Result := False;
+  if FindFirst(IncludeTrailingPathDelimiter(aFolder) + '*.*', faAnyFile, SR) = 0 then
+  try
+    repeat
+      if (SR.Attr and faDirectory) = 0 then
+        if HasImageFileExt(SR.Name) or SameText(ExtractFileExt(SR.Name), '.zip') then
+        begin
+          Result := True;
+          Exit;
+        end;
+    until FindNext(SR) <> 0;
+  finally
+    FindClose(SR);
+  end;
+end;
+
 // takes the paths of the selected tab that end with the tab's folder
 // (e.g. E:\emu media\NES\No-Intro\snaps for ScreenShots=snaps) and adds the
-// matching folders (E:\emu media\NES\No-Intro\titles, ...) to the other enabled
-// image/thumbnail tabs. The 'all folders' tab gets every folder of the list.
-// Existing paths stay, only existing folders are added.
+// matching folders (E:\emu media\NES\No-Intro\titles, ...) to the other
+// image/thumbnail tabs of the system (enabled or not). The 'all folders' tab
+// gets every folder of the list. Existing paths stay, only existing folders
+// are added. A disabled tab is enabled when one of its folders has images.
+// The tabs themselves (which exist, their order) are not changed.
 procedure TFrmMediaPanelOptions.BtnPopulateClick(Sender: TObject);
 var
   Sys : TJMediaSystem;
@@ -2077,7 +2100,7 @@ var
   Data : PTabRec;
   SrcName, SrcFolder, P, Cand : String;
   Bases, Folders : TStringList;
-  i, t, f, b, Added, TabsChanged, Skipped : Integer;
+  i, t, f, b, Added, TabsChanged, Skipped, EnabledCnt : Integer;
   TabAdded : Boolean;
 
   function HasPath(Lst : TStrings; const aPath : String) : Boolean;
@@ -2142,11 +2165,11 @@ begin
     Added := 0;
     TabsChanged := 0;
     Skipped := 0;
+    EnabledCnt := 0;
     for t := 0 to Sys.TabCount-1 do
     begin
       aTab := Sys.Tabs[t];
-      if (aTab = SrcTab) or (not aTab.Enabled) or
-         not (aTab.TabType in [jtabImages, jtabThumbnail]) then
+      if (aTab = SrcTab) or not (aTab.TabType in [jtabImages, jtabThumbnail]) then
         Continue;
 
       //which folders go into this tab
@@ -2180,6 +2203,16 @@ begin
         end;
       if TabAdded then
         Inc(TabsChanged);
+
+      //enable the tab if one of its folders has images
+      if not aTab.Enabled then
+        for i := 0 to aTab.Paths.Count-1 do
+          if FolderHasImages(Trim(aTab.Paths[i])) then
+          begin
+            aTab.Enabled := True;
+            Inc(EnabledCnt);
+            Break;
+          end;
     end;
   finally
     FreeAndNil(Folders);
@@ -2187,9 +2220,11 @@ begin
   end;
 
   RefreshSystemStatus(_SelectedSystem);
+  SetEnabledTabs();
+  VTTabs.SortTree(0, sdAscending, True);
   ReloadCurrentView();
-  ShowMessage(Format('%d paths added to %d tabs (%d folders do not exist and were skipped).' +
-    '  Press OK in this window to save.', [Added, TabsChanged, Skipped]));
+  ShowMessage(Format('%d paths added to %d tabs (%d folders do not exist and were skipped),' +
+    ' %d tabs enabled.  Press OK in this window to save.', [Added, TabsChanged, Skipped, EnabledCnt]));
 end;
 
 {-----------------------------------------------------------------------------}

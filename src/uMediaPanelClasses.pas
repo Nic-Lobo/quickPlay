@@ -441,11 +441,21 @@ begin
 
   tmpStr := TStringList.Create;
   try
-    tmpStr.Capacity := 12;
+    tmpStr.Capacity := 22;
+    //Restomod order: the media tabs first, the folder names fit the
+    //'Populate settings' (snaps, titles, carts, boxes, backs, mix3images).
+    tmpStr.Add('MixImages=0');
+    tmpStr.Add('ScreenShots=0');
+    tmpStr.Add('Titles=0');
+    tmpStr.Add('Cart=0');
+    tmpStr.Add('Box=0');
+    tmpStr.Add('Back=0');
+    tmpStr.Add('Info=2');
+    tmpStr.Add('Image Panel=3');
+    tmpStr.Add('System Images=0');
+    //the other tabs of the original QuickPlay
     tmpStr.Add('System Info=4');
     tmpStr.Add('General=3');
-    tmpStr.Add('Box=0');
-    tmpStr.Add('Cart=0');
     tmpStr.Add('Flyers=0');
     tmpStr.Add('Game History=2');
     tmpStr.Add('Game Info=1');
@@ -456,8 +466,6 @@ begin
     tmpStr.Add('MameSysinfo=10');
     tmpStr.Add('Marquees=0');
     tmpStr.Add('Samples=0');
-    tmpStr.Add('ScreenShots=0');
-    tmpStr.Add('Titles=0');
     tmpStr.SaveToFile(aFile);
   finally
     FreeAndNil(tmpStr);
