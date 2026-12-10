@@ -2416,12 +2416,13 @@ end;
 
 {-----------------------------------------------------------------------------}
 
-// QuickPlay is no longer in front (a game, ES, a tool or any other program):
-// stop the videos.  Selecting a game again starts its video again.
+// QuickPlay is no longer in front (any other program): stop the videos,
+// unless they may keep playing in the background (General Options).  A game
+// or a tool started from QuickPlay stops them anyway (StopMediaVideos there).
 procedure TMainFrm.WMActivateApp(var Msg : TWMActivateApp);
 begin
   inherited;
-  if not Msg.Active then
+  if (not Msg.Active) and not Settings.VideoInBackground then
     StopMediaVideos();
 end;
 

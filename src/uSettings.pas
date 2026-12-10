@@ -68,6 +68,7 @@ Type
       _bRandomEnabled : Boolean;      //select a random game when there's no input
       _iRandomDelay : Integer;        //seconds without input before that
       _bVideoSound : Boolean;         //play the videos with sound
+      _bVideoInBackground : Boolean;  //videos keep playing when QuickPlay isn't in front
       _MediaBackColor : TColor;       //background around images and videos
       _MediaTextBackColor : TColor;   //background of the text fields
       _MediaTextFont : TFont;         //font of the text fields
@@ -196,6 +197,7 @@ Type
       Property RandomEnabled : Boolean Read _bRandomEnabled Write _bRandomEnabled;
       Property RandomDelay : Integer Read _iRandomDelay Write _iRandomDelay;
       Property VideoSound : Boolean Read _bVideoSound Write _bVideoSound;
+      Property VideoInBackground : Boolean Read _bVideoInBackground Write _bVideoInBackground;
       Property MediaBackColor : TColor Read _MediaBackColor Write _MediaBackColor;
       Property MediaTextBackColor : TColor Read _MediaTextBackColor Write _MediaTextBackColor;
       Property MediaTextFont : TFont Read _MediaTextFont;
@@ -1511,6 +1513,7 @@ begin
   if _iVideoDelay < 0 then
     _iVideoDelay := 0;
   _bVideoSound := Ini.ReadBool('MediaPanel', 'VideoSound', False);
+  _bVideoInBackground := Ini.ReadBool('MediaPanel', 'VideoInBackground', True);
 
   _MediaBackColor := TColor(Ini.ReadInteger('MediaPanel', 'BackColor', Integer(clBtnFace)));
   _MediaTextBackColor := TColor(Ini.ReadInteger('MediaPanel', 'TextBackColor', Integer(clWindow)));
@@ -1535,6 +1538,7 @@ begin
   Ini.WriteInteger('MediaPanel', 'RandomDelay', _iRandomDelay);
   Ini.WriteInteger('MediaPanel', 'VideoDelay', _iVideoDelay);
   Ini.WriteBool('MediaPanel', 'VideoSound', _bVideoSound);
+  Ini.WriteBool('MediaPanel', 'VideoInBackground', _bVideoInBackground);
 
   Ini.WriteInteger('MediaPanel', 'BackColor', Integer(_MediaBackColor));
   Ini.WriteInteger('MediaPanel', 'TextBackColor', Integer(_MediaTextBackColor));
