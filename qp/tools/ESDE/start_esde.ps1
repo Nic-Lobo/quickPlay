@@ -49,8 +49,8 @@ if (Get-Process -Name 'ES-DE' -ErrorAction SilentlyContinue) { Show-Message 'ES-
 # ---------- QuickPlay system -> ES-DE short name ----------
 $ESName = ''
 $MapFile = @(
-    (Join-Path $ScriptDir 'Systemnamen_Zuordnung.csv'),
-    (Join-Path $ScriptDir '..\Softlinks_QP_ES\Systemnamen_Zuordnung.csv')
+    (Join-Path $ScriptDir 'system_name_mapping.csv'),
+    (Join-Path $ScriptDir '..\Softlinks_QP_ES\system_name_mapping.csv')
 ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if ($System -and $MapFile) {
     foreach ($row in (Import-Csv -LiteralPath $MapFile -Delimiter ';' -Encoding UTF8)) {

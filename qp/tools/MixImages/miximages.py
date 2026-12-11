@@ -1,34 +1,34 @@
 #!/usr/bin/env python3
 """
-Erstellt aus gleichnamigen Bildern aus snaps/, boxes/ und carts/
-eine einheitliche 1280x960-Spielansicht.
+Creates a uniform 1280x960 game view from images with the same name
+in snaps/, boxes/ and carts/.
 
 Version: 2026-12-09-layout3
 
-Boxen im Querformat werden beim Erzeugen 90° gegen den Uhrzeigersinn
-gedreht (die Originaldatei in boxes/ bleibt unverändert).
+Landscape boxes are rotated 90° counter-clockwise when the view is made
+(the original file in boxes/ stays unchanged).
 
-Mit BOX_TYPE = "cd" werden CD-Cover nicht gedreht; mitgescannte Spines
-links/rechts werden automatisch erkannt und abgeschnitten. Hochformatige
-CD-Cover (z. B. US) werden im regulären Layout dargestellt.
+With BOX_TYPE = "cd" CD covers are not rotated; spines scanned along on the
+left/right are detected and cut off automatically. Portrait CD covers
+(e.g. US) are shown in the regular layout.
 
-Kleine Screenshots werden pixelscharf vergrößert (Nearest Neighbor um
-einen ganzzahligen Faktor, danach minimale Angleichung an die Zielgröße).
-Mit KEEP_ASPECT_RATIO (oben bei den Grundeinstellungen) lässt sich wählen,
-ob der Screenshot verzerrt oder im Originalseitenverhältnis eingefügt wird.
+Small screenshots are enlarged pixel-sharp (nearest neighbour by an integer
+factor, then a minimal adjustment to the target size).
+KEEP_ASPECT_RATIO (in the basic settings at the top) chooses whether the
+screenshot is stretched or inserted in its original aspect ratio.
 
-Box und Cartridge sind jeweils optional: Ist nur eines davon vorhanden,
-wird die Ansicht trotzdem erzeugt. Fehlen beide, wird nur der Screenshot
-kopiert. Vorhandene Dateien in mix3images/ werden immer überschrieben.
+Box and cartridge are both optional: if only one of them exists, the view
+is created anyway. If both are missing, only the screenshot is copied.
+Existing files in mix3images/ are always overwritten.
 
-Aufruf:
+Usage:
     python miximages.py
     python miximages.py "D:\\Emulation\\ColecoVision"
     python miximages.py "/home/user/games"
 
-Ohne Parameter wird der Ordner verwendet, in dem dieses Script liegt.
+Without a parameter the folder of this script is used.
 
-Benötigt:
+Requires:
     pip install Pillow
 """
 
@@ -42,66 +42,66 @@ from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 
 # ------------------------------------------------------------
-# Grundeinstellungen
+# Basic settings
 # ------------------------------------------------------------
 
-# Seitenverhältnis des Screenshots beibehalten?
-#   True  = nicht verzerren, Screenshot wird zentriert, Ränder in Rahmenfarbe
-#   False = Screenshot wird auf die volle Bildschirmfläche gezogen
+# Keep the aspect ratio of the screenshot?
+#   True  = do not stretch, the screenshot is centred, borders in the frame colour
+#   False = the screenshot is stretched to the full screen area
 KEEP_ASPECT_RATIO = False
 
-# Art der Hüllen in boxes/
-#   "cart" = Modul-Boxen: Querformat-Bilder werden 90° gegen den
-#            Uhrzeigersinn gedreht, Box-Bereich hochkant (wie bisher)
-#   "cd"   = CD-Cover: nie drehen.
-#            Querformat: mitgescannte Spines links/rechts automatisch
-#            abschneiden, breiterer Box-Bereich, Cartridge/Disc rückt nach rechts
-#            Hochformat (z. B. US-Cover): reguläres Layout wie bei "cart"
+# Kind of cases in boxes/
+#   "cart" = cartridge boxes: landscape images are rotated 90°
+#            counter-clockwise, portrait box area
+#   "cd"   = CD covers: never rotate.
+#            Landscape: cut off scanned spines left/right automatically,
+#            wider box area, the cartridge/disc moves to the right
+#            Portrait (e.g. US covers): regular layout as for "cart"
 BOX_TYPE = "cart"
 
 CANVAS_SIZE = (1280, 960)
 BACKGROUND = (0, 0, 0, 0)
 
-# Screenshot-Rahmen (nur noch äußerer farbiger Rahmen, kein grauer Innenrahmen)
+# Screenshot frame (only the outer coloured frame, no grey inner frame)
 FRAME_OUTER = (138, 0, 1280, 842)
-SCREEN_AREA = (151, 13, 1267, 829)  # Screenshot geht direkt bis an den äußeren Rahmen
+SCREEN_AREA = (151, 13, 1267, 829)  # the screenshot goes right up to the outer frame
 
-# Box und Cartridge – jeweils unten bündig und mittig in ihrem Bereich
-# BOX_TYPE = "cart" (und hochformatige CD-Cover):
-BOX_AREA  = (0,   390, 353, 918)   # unten bündig mit dem CD-Cover
-CART_AREA = (280, 625, 532, 954)   # unten bündig mit der Disc (6 px Platz für Schatten)
-# BOX_TYPE = "cd", querformatige Cover:
-# CD_BOX_AREA  = (0,   560, 405, 918) - wenn CD grösser
+# Box and cartridge - each aligned at the bottom and centred in its area
+# BOX_TYPE = "cart" (and portrait CD covers):
+BOX_AREA  = (0,   390, 353, 918)   # bottom aligned with the CD cover
+CART_AREA = (280, 625, 532, 954)   # bottom aligned with the disc (6 px room for the shadow)
+# BOX_TYPE = "cd", landscape covers:
+# CD_BOX_AREA  = (0,   560, 405, 918) - if the CD is larger
 CD_BOX_AREA  = (0,   352, 294, 918)
 CD_CART_AREA = (249, 626, 500, 954)
 
-# Darstellung querformatiger CD-Cover (nach dem Entfernen der Spines)
-#   True  = Seitenverhältnis des Covers beibehalten
-#   False = Cover auf CD_DISPLAY_RATIO stauchen (z. B. 1.0 = quadratisch)
+# Display of landscape CD covers (after removing the spines)
+#   True  = keep the aspect ratio of the cover
+#   False = squeeze the cover to CD_DISPLAY_RATIO (e.g. 1.0 = square)
 CD_KEEP_ASPECT_RATIO = False
-CD_DISPLAY_RATIO     = 1.0    # Breite/Höhe, nur wirksam bei CD_KEEP_ASPECT_RATIO = False
+CD_DISPLAY_RATIO     = 1.0    # width/height, only used with CD_KEEP_ASPECT_RATIO = False
 
-# Spine-Erkennung (nur bei BOX_TYPE = "cd")
-# CD_COVER_RATIO ist das echte Format des Scans ohne Spines und dient nur
-# der Erkennung – NICHT zum Verkleinern ändern (dafür CD_DISPLAY_RATIO).
-CD_COVER_RATIO        = 1.18  # Seitenverhältnis eines Covers ohne Spines (Breite/Höhe)
-SPINE_RATIO_TOLERANCE = 0.04  # ±4 %: Bilder bis 1,18 × 1,04 gelten als "ohne Spine"
-SPINE_SEARCH_WIDTH    = 0.12  # in den äußeren 12 % links und rechts suchen
-SPINE_EDGE_MIN        = 40    # Helligkeitssprung, der als Kante zählt (0–255)
-SPINE_LINE_MIN        = 0.55  # Kante muss über mind. 55 % der Bildhöhe durchgehen
+# Spine detection (only with BOX_TYPE = "cd")
+# CD_COVER_RATIO is the real format of the scan without spines and is only
+# used for the detection - do NOT change it to make covers smaller (use CD_DISPLAY_RATIO).
+CD_COVER_RATIO        = 1.18  # aspect ratio of a cover without spines (width/height)
+SPINE_RATIO_TOLERANCE = 0.04  # ±4 %: images up to 1.18 × 1.04 count as "without spine"
+SPINE_SEARCH_WIDTH    = 0.12  # search in the outer 12 % left and right
+SPINE_EDGE_MIN        = 40    # brightness step that counts as an edge (0-255)
+SPINE_LINE_MIN        = 0.55  # the edge must run through at least 55 % of the image height
 
 FRAME_RADIUS = 12
 
-# Schatten
-SHADOW_OFFSET = (6, 6)    # Schatten-Versatz: 6 px nach rechts, 6 px nach unten
-SHADOW_BLUR = 5           # fester Blur → kurzer, aber diffuser Schatten
+# Shadow
+SHADOW_OFFSET = (6, 6)    # shadow offset: 6 px to the right, 6 px down
+SHADOW_BLUR = 5           # fixed blur -> short but diffuse shadow
 SHADOW_OPACITY = 120
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 
 
 # ------------------------------------------------------------
-# Bildsuche und Bildvorbereitung
+# Finding and preparing images
 # ------------------------------------------------------------
 
 def image_index(folder: Path) -> dict:
@@ -120,21 +120,20 @@ def load_image(path: Path) -> Image.Image:
 
 
 def crop_spines(image: Image.Image) -> Image.Image:
-    """Mitgescannte Spines links/rechts eines CD-Covers abschneiden.
+    """Cut off spines scanned along on the left/right of a CD cover.
 
-    Vorgehen:
-      1. Ist das Bild nicht deutlich breiter als ein normales Cover
-         (CD_COVER_RATIO), gibt es keine Spines -> unverändert lassen.
-         So bleiben z. B. Cover mit "MEGA-CD"-Streifen im Design ganz.
-      2. In den äußeren Randstreifen alle senkrechten Linien suchen
-         (harte Kante über einen Großteil der Bildhöhe). Das sind
-         mögliche Schnittstellen – Spine-Kanten, aber evtl. auch Rahmen
-         im Coverbild.
-      3. Die Kombination aus linkem und rechtem Schnitt wählen, deren
-         Ergebnis dem Cover-Seitenverhältnis am nächsten kommt. Ein Rahmen
-         im Bild würde zu viel wegnehmen und verliert deshalb gegen die
-         echte Spine-Kante.
-      4. Passt keine Kombination gut genug, bleibt das Bild unverändert.
+    Method:
+      1. If the image is not clearly wider than a normal cover
+         (CD_COVER_RATIO), there are no spines -> leave it unchanged.
+         So covers with e.g. a "MEGA-CD" stripe in the design stay whole.
+      2. Search the outer border strips for all vertical lines
+         (a hard edge over most of the image height). These are
+         possible cut positions - spine edges, but maybe also frames
+         in the cover picture.
+      3. Choose the combination of left and right cut whose result is
+         closest to the cover aspect ratio. A frame in the picture would
+         remove too much and therefore loses against the real spine edge.
+      4. If no combination fits well enough, the image stays unchanged.
     """
     gray = image.convert("L")
     w, h = gray.size
@@ -148,11 +147,11 @@ def crop_spines(image: Image.Image) -> Image.Image:
 
     data = gray.tobytes()
     zone = max(4, int(w * SPINE_SEARCH_WIDTH))
-    rows = range(0, h, 2)  # jede 2. Zeile reicht
+    rows = range(0, h, 2)  # every 2nd line is enough
 
     def line_strength(x: int) -> float:
-        # Kante zwischen Spalte x und x+1, über 3 px gemessen
-        # (gescannte Kanten sind oft 1–2 px weich)
+        # edge between column x and x+1, measured over 3 px
+        # (scanned edges are often 1-2 px soft)
         hits = 0
         for y in rows:
             i = y * w + x
@@ -170,7 +169,7 @@ def crop_spines(image: Image.Image) -> Image.Image:
         for right in rights:
             ratio = (right - left) / h
             diff = abs(ratio - target)
-            # bei Gleichstand das breitere Ergebnis (weniger abschneiden)
+            # on a tie, the wider result (cut off less)
             key = (round(diff, 3), -(right - left))
             if best is None or key < best[0]:
                 best = (key, left, right, diff)
@@ -189,15 +188,15 @@ def contain(image: Image.Image, area: tuple) -> Image.Image:
 
 
 def scale_screenshot(image: Image.Image, target_w: int, target_h: int) -> Image.Image:
-    """Screenshot auf die Zielgröße bringen.
+    """Bring the screenshot to the target size.
 
-    Kleine (Pixel-Art-)Screenshots werden "sharp bilinear" skaliert:
-      1. mit Nearest Neighbor um einen ganzzahligen Faktor vergrößern
-         (jeder Pixel wird zu einem exakt gleich großen Block, nichts wird weich),
-      2. dann das Ergebnis nur noch minimal auf die exakte Zielgröße
-         angleichen (Flächenmittelung). Dadurch bleiben die Pixel scharf,
-         und es entstehen keine ungleich breiten Pixelreihen.
-    Größere Bilder werden wie bisher mit LANCZOS verkleinert.
+    Small (pixel art) screenshots are scaled "sharp bilinear":
+      1. enlarge with nearest neighbour by an integer factor
+         (every pixel becomes a block of exactly the same size, nothing gets soft),
+      2. then adjust the result only minimally to the exact target size
+         (area averaging). So the pixels stay sharp and there are no
+         pixel rows of unequal width.
+    Larger images are reduced with LANCZOS.
     """
     if image.width < target_w or image.height < target_h:
         factor = max(math.ceil(target_w / image.width),
@@ -229,7 +228,7 @@ def paste_screenshot(canvas: Image.Image, image: Image.Image, area: tuple) -> No
 
 
 # ------------------------------------------------------------
-# Automatische Rahmenfarbe
+# Automatic frame colour
 # ------------------------------------------------------------
 
 def derive_frame_color(screenshot: Image.Image) -> tuple:
@@ -269,17 +268,17 @@ def derive_frame_color(screenshot: Image.Image) -> tuple:
 
 
 # ------------------------------------------------------------
-# Rahmen und Schatten
+# Frame and shadow
 # ------------------------------------------------------------
 
 def draw_screenshot_frame(canvas: Image.Image, screenshot: Image.Image) -> None:
     draw = ImageDraw.Draw(canvas)
     frame_color = derive_frame_color(screenshot)
 
-    # Nur noch der äußere farbige Rahmen
+    # only the outer coloured frame
     draw.rounded_rectangle(FRAME_OUTER, radius=FRAME_RADIUS, fill=frame_color)
 
-    # Screenshot direkt bis an den äußeren Rahmen
+    # screenshot right up to the outer frame
     paste_screenshot(canvas, screenshot, SCREEN_AREA)
 
 
@@ -288,10 +287,10 @@ def paste_with_shadow(canvas: Image.Image,
                       area: tuple,
                       align_bottom: bool = True,
                       left: Optional[int] = None) -> tuple:
-    """Proportional skalieren + unten bündig.
+    """Scale proportionally + align at the bottom.
 
-    left: feste linke Kante; ohne Angabe wird im Bereich zentriert.
-    Gibt die belegte Fläche (x1, y1, x2, y2) zurück.
+    left: fixed left edge; without it the image is centred in the area.
+    Returns the area used (x1, y1, x2, y2).
     """
     fitted = contain(image, area)
 
@@ -320,7 +319,7 @@ def paste_with_shadow(canvas: Image.Image,
 
 
 # ------------------------------------------------------------
-# Eine Spielansicht erstellen
+# Create one game view
 # ------------------------------------------------------------
 
 def create_view(name: str,
@@ -334,64 +333,64 @@ def create_view(name: str,
     canvas = Image.new("RGBA", CANVAS_SIZE, BACKGROUND)
     draw_screenshot_frame(canvas, screenshot)
 
-    # Box zuerst, dann Cartridge (liegt darüber) – beide unten bündig
+    # box first, then the cartridge (lies on top) - both aligned at the bottom
     is_cd = BOX_TYPE.lower() == "cd"
-    # Standard: reguläres Layout (auch für hochformatige Cover, z. B. US-Longbox)
+    # default: regular layout (also for portrait covers, e.g. US longbox)
     box_area = BOX_AREA
     cart_area = CART_AREA
 
-    # Alle Änderungen nur im Speicher – die Originaldateien bleiben unverändert
+    # all changes only in memory - the original files stay unchanged
     used = []
     box = load_image(box_path) if box_path is not None else None
     if box is not None:
         if is_cd and box.height >= box.width:
-            # Hochformatiges CD-Cover: reguläres Layout, nicht drehen,
-            # keine Spine-Erkennung
-            label = "Box, Hochformat"
+            # portrait CD cover: regular layout, no rotation,
+            # no spine detection
+            label = "box, portrait"
         elif is_cd:
-            # Querformatiges CD-Cover: nicht drehen, Spines abschneiden,
-            # breiterer Box-Bereich, Cart rückt nach rechts
+            # landscape CD cover: no rotation, cut off spines,
+            # wider box area, the cart moves to the right
             cropped = crop_spines(box)
-            label = "Box, Spine entfernt" if cropped.size != box.size else "Box"
+            label = "box, spine removed" if cropped.size != box.size else "box"
             box = cropped
             if not CD_KEEP_ASPECT_RATIO:
-                # auf das gewünschte Format stauchen (nichts wird abgeschnitten)
+                # squeeze to the wanted format (nothing is cut off)
                 new_w = max(1, round(box.height * CD_DISPLAY_RATIO))
                 if new_w != box.width:
                     box = box.resize((new_w, box.height), Image.Resampling.LANCZOS)
-                    label += ", gestaucht"
+                    label += ", squeezed"
             box_area = CD_BOX_AREA
             cart_area = CD_CART_AREA
         else:
-            # Querformat-Boxen 90° gegen den Uhrzeigersinn drehen
+            # rotate landscape boxes 90° counter-clockwise
             if box.width > box.height:
                 box = box.rotate(90, expand=True)
-            label = "Box"
+            label = "box"
         paste_with_shadow(canvas, box, box_area, align_bottom=True)
         used.append(label)
     if cart_path is not None:
         paste_with_shadow(canvas, load_image(cart_path), cart_area, align_bottom=True)
-        used.append("Cart")
+        used.append("cart")
 
     output_path = output_folder / f"{snap_path.stem}.png"
-    canvas.save(output_path, "PNG")  # überschreibt vorhandene Datei
+    canvas.save(output_path, "PNG")  # overwrites an existing file
     return f"{output_path.name} ({' + '.join(used)})"
 
 
 # ------------------------------------------------------------
-# Hauptprogramm
+# Main program
 # ------------------------------------------------------------
 
 def main() -> int:
     print("=" * 50)
-    print("  miximages.py  –  Version 2026-12-09-layout3")
+    print("  miximages.py  -  version 2026-12-09-layout3")
     print("=" * 50)
     print()
 
     parser = argparse.ArgumentParser(
-        description="Erstellt Spielansichten aus snaps, boxes und carts."
+        description="Creates game views from snaps, boxes and carts."
     )
-    parser.add_argument("folder", nargs="?", help="Ordner mit snaps, boxes und carts")
+    parser.add_argument("folder", nargs="?", help="folder with snaps, boxes and carts")
     args = parser.parse_args()
 
     base_folder = (
@@ -407,7 +406,7 @@ def main() -> int:
 
     for folder in (snaps_folder, boxes_folder, carts_folder):
         if not folder.is_dir():
-            print(f"Fehler: Ordner nicht gefunden: {folder}", file=sys.stderr)
+            print(f"Error: folder not found: {folder}", file=sys.stderr)
             return 1
 
     output_folder.mkdir(parents=True, exist_ok=True)
@@ -417,7 +416,7 @@ def main() -> int:
     carts = image_index(carts_folder)
 
     if not snaps:
-        print("Keine Screenshot-Bilder im Ordner snaps gefunden.")
+        print("No screenshot images found in the snaps folder.")
         return 0
 
     created = 0
@@ -432,26 +431,26 @@ def main() -> int:
             try:
                 dest = output_folder / f"{snap_path.stem}.png"
                 img = load_image(snap_path)
-                img.save(dest, "PNG")  # überschreibt vorhandene Datei
-                print(f"Kopiert (weder Box noch Cart): {dest.name}")
+                img.save(dest, "PNG")  # overwrites an existing file
+                print(f"Copied (neither box nor cart): {dest.name}")
                 copied += 1
             except Exception as error:
-                print(f"Fehler beim Kopieren von {snap_path.name}: {error}", file=sys.stderr)
+                print(f"Error copying {snap_path.name}: {error}", file=sys.stderr)
                 errors += 1
             continue
 
         try:
             info = create_view(snap_path.stem, snap_path, box_path, cart_path, output_folder)
-            print(f"Erstellt: {info}")
+            print(f"Created: {info}")
             created += 1
         except Exception as error:
-            print(f"Fehler bei {snap_path.name}: {error}", file=sys.stderr)
+            print(f"Error with {snap_path.name}: {error}", file=sys.stderr)
             errors += 1
 
     print()
-    print(f"Hüllen-Typ: {BOX_TYPE}")
-    print(f"Fertig. Erstellt: {created} | Kopiert: {copied} | Fehler: {errors}")
-    print(f"Ergebnisse: {output_folder}")
+    print(f"Box type: {BOX_TYPE}")
+    print(f"Done. Created: {created} | Copied: {copied} | Errors: {errors}")
+    print(f"Results: {output_folder}")
     return 0
 
 

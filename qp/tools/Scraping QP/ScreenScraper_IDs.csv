@@ -1,9 +1,9 @@
-﻿ES_name;SS_ID;Name;Quelle
+﻿ES_name;SS_ID;Name;Source
 3do;29;3DO Interactive Multiplayer;Skyscraper platforms_idmap.csv
 amiga;64;Commodore Amiga;Skyscraper platforms_idmap.csv
-amigacd32;130;Commodore Amiga CD32;Skyscraper platforms_idmap.csv (cd32) / ES-DE ScreenScraper-Zuordnung (Quelltext)
+amigacd32;130;Commodore Amiga CD32;Skyscraper platforms_idmap.csv (cd32) / ES-DE ScreenScraper mapping (source code)
 amstradcpc;65;Amstrad CPC;Skyscraper platforms_idmap.csv
-gx4000;87;Amstrad GX4000;ES-DE ScreenScraper-Zuordnung (Quelltext) - nur diese Quelle, bitte pruefen
+gx4000;87;Amstrad GX4000;ES-DE ScreenScraper mapping (source code) - only this source, please check
 apple2;86;Apple II;Skyscraper platforms_idmap.csv
 arcade;75;Arcade;Skyscraper platforms_idmap.csv
 atari2600;26;Atari 2600;Skyscraper platforms_idmap.csv
@@ -25,7 +25,7 @@ gb;9;Nintendo Game Boy;Skyscraper platforms_idmap.csv
 gbc;10;Nintendo Game Boy Color;Skyscraper platforms_idmap.csv
 gba;12;Nintendo Game Boy Advance;Skyscraper platforms_idmap.csv
 intellivision;115;Mattel Intellivision;Skyscraper platforms_idmap.csv
-dos;135;DOS (PC);RetroDECK ES-DE Development Guide - nur diese Quelle, bitte pruefen
+dos;135;DOS (PC);RetroDECK ES-DE Development Guide - only this source, please check
 msx;113;MSX;Skyscraper platforms_idmap.csv
 msx2;116;MSX2;Skyscraper platforms_idmap.csv
 neogeo;142;SNK Neo Geo;Skyscraper platforms_idmap.csv
@@ -34,7 +34,7 @@ n64;14;Nintendo 64;Skyscraper platforms_idmap.csv
 nds;15;Nintendo DS;Skyscraper platforms_idmap.csv
 gc;13;Nintendo GameCube;Skyscraper platforms_idmap.csv
 nes;3;Nintendo Entertainment System;Skyscraper platforms_idmap.csv
-odyssey2;104;Magnavox Odyssey 2 / Videopac;RetroDECK ES-DE Development Guide - nur diese Quelle, bitte pruefen
+odyssey2;104;Magnavox Odyssey 2 / Videopac;RetroDECK ES-DE Development Guide - only this source, please check
 pcengine;31;NEC PC Engine;Skyscraper platforms_idmap.csv
 psx;57;Sony PlayStation;Skyscraper platforms_idmap.csv
 ps2;58;Sony PlayStation 2;Skyscraper platforms_idmap.csv
@@ -52,5 +52,5 @@ vic20;73;Commodore VIC-20;Skyscraper platforms_idmap.csv
 wonderswan;45;Bandai WonderSwan;Skyscraper platforms_idmap.csv
 zxspectrum;76;Sinclair ZX Spectrum;Skyscraper platforms_idmap.csv
 zx81;77;Sinclair ZX81;Skyscraper platforms_idmap.csv
-crvision;241;VTech CreatiVision;RetroDECK ES-DE Development Guide - nur diese Quelle, bitte pruefen
+crvision;241;VTech CreatiVision;RetroDECK ES-DE Development Guide - only this source, please check
 snes;4;Nintendo SNES;Skyscraper platforms_idmap.csv

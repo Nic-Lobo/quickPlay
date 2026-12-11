@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Befuellt die Quickplay-Listen ROMData.dat und History.dat.
+Fills the QuickPlay lists ROMData.dat and History.dat.
 
-Quellen (einstellbar unten bei SOURCE_MODE):
-    gamelist.xml   EmulationStation (lokal)
-    ScreenScraper  https://screenscraper.fr  (Web-API v2)
+Sources (set below in SOURCE_MODE):
+    gamelist.xml   EmulationStation (local)
+    ScreenScraper  https://screenscraper.fr  (web API v2)
 
-Alle Dateien liegen im selben Ordner wie dieses Script:
-    gamelist.xml   (optional, wird nur gelesen)
-    ROMData.dat    (Spalten Firma / Jahr / Genre / Rating / Spieler werden gefuellt)
-    History.dat    (wird komplett neu erzeugt; muss nicht existieren)
-    ss_cache.json  (wird automatisch angelegt: gemerkte ScreenScraper-Antworten)
+All files are in the same folder as this script:
+    gamelist.xml   (optional, only read)
+    ROMData.dat    (the columns company / year / genre / rating / players are filled)
+    History.dat    (created new or extended, see HISTORY_MODE; need not exist)
+    ss_cache.json  (created automatically: remembered ScreenScraper answers)
 
-Zuordnung: ueber den ROM-Dateinamen (ROMData.dat Pfad-Spalte), nicht ueber den Titel.
-Rating:    5 - Excellent, 4 - Good, 3 - Average, 2 - Poor, 1 - Crap
-Spieler:   "1" -> "1 Player", sonst z.B. "1-2 Players"
-Von vorhandenen Dateien wird einmalig eine .bak-Kopie angelegt.
+Matching: by the ROM file name (path column of ROMData.dat), not by the title.
+Rating:   5 - Excellent, 4 - Good, 3 - Average, 2 - Poor, 1 - Crap
+Players:  "1" -> "1 Player", else e.g. "1-2 Players"
+A .bak copy of existing files is made once.
 """
 import atexit
 import hashlib
@@ -32,60 +32,60 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-# =============================================================== EINSTELLUNGEN
-# Woher kommen die Infos?
-#   "xml"                    nur EmulationStation gamelist.xml
-#   "xml_then_screenscraper" gamelist.xml, fehlende Spiele aus ScreenScraper
-#   "xml_then_screenscraper"          alles direkt von ScreenScraper
+# =============================================================== SETTINGS
+# Where does the information come from?
+#   "xml"                    EmulationStation gamelist.xml only
+#   "xml_then_screenscraper" gamelist.xml, missing games from ScreenScraper
+#   "screenscraper"          everything directly from ScreenScraper
 SOURCE_MODE = "screenscraper"
 
-# Welches Feld in die Spalte "Firma" der ROMData.dat?  "developer" oder "publisher"
+# Which field goes into the "company" column of the ROMData.dat?  "developer" or "publisher"
 COMPANY_FIELD = "developer"
 
-# Text fuer den Kopf der History.dat ("Quelle der Infos"). Leer = automatisch
-# (EmulationStation gamelist.xml / ScreenScraper je nach tatsaechlich genutzter Quelle).
-# History.dat-Modus:
-#   "merge"   vorhandene History.dat bleibt unveraendert, nur NEUE Spiele werden angehaengt.
-#             Zeilen der ROMData.dat, die schon in der History.dat stehen, werden uebersprungen
-#             (keine Abfrage, keine Aenderung). Ideal fuer Unterordner/Systeme, in die
-#             nach und nach Spiele dazukommen.
-#   "rebuild" History.dat wird komplett neu erzeugt (alter Stand geht verloren).
+# History.dat mode:
+#   "merge"   the existing History.dat stays unchanged, only NEW games are appended.
+#             Lines of the ROMData.dat that are already in the History.dat are skipped
+#             (no query, no change). Ideal for subfolders/systems that get more
+#             games over time.
+#   "rebuild" the History.dat is created completely new (the old content is lost).
 HISTORY_MODE = "merge"
 
-# Zeilen der ROMData.dat, die schon in der History.dat stehen, aber in ROMData.dat noch
-# unvollstaendig sind (Firma/Jahr/Genre/Rating/Spieler leer), werden trotzdem befuellt.
-#   False = bereits vollstaendige Zeilen nicht anfassen (spart ScreenScraper-Abfragen)
-#   True  = alle Zeilen neu befuellen (ueberschreibt auch manuelle Korrekturen)
+# Lines of the ROMData.dat that are already in the History.dat but still incomplete
+# in the ROMData.dat (company/year/genre/rating/players empty) are filled anyway.
+#   False = do not touch lines that are already complete (saves ScreenScraper queries)
+#   True  = fill all lines again (also overwrites manual corrections)
 ROMDATA_UPDATE_EXISTING = False
 
+# Text for the header of the History.dat ("source of the information"). Empty = automatic
+# (EmulationStation gamelist.xml / ScreenScraper, depending on the source actually used).
 HISTORY_SOURCE_TEXT = "ScreenScraper"
 
 # ----- ScreenScraper -----------------------------------------------------------
-# Eigener ScreenScraper-Account (optional, bringt hoehere Tageslimits / mehr Threads)
+# Your own ScreenScraper account (optional, gives higher daily limits / more threads)
 SS_USER = ""
 SS_PASSWORD = ""
-# Entwickler-Zugang der Software (bei ScreenScraper beantragen, siehe Forum).
-# Ohne diese beiden Werte lehnt die API Anfragen ab.
+# Developer access of the software (apply for it at ScreenScraper, see their forum).
+# Without these two values the API refuses requests.
 SS_DEVID = ""
 SS_DEVPASSWORD = ""
 SS_SOFTNAME = "QuickplayListFiller"
 
-# ScreenScraper System-ID (z.B. 57 = PlayStation). Leer/0 = ohne Systemangabe suchen.
-# Liste: https://www.screenscraper.fr/api2/systemesListe.php (oder auf der Webseite)
+# ScreenScraper system ID (e.g. 57 = PlayStation). Empty/0 = search without a system.
+# List: https://www.screenscraper.fr/api2/systemesListe.php (or on the website)
 SS_SYSTEM_ID = 66
 
-SS_LANG = "en"                                  # Sprache fuer Beschreibung / Genre
-SS_REGIONS = ["us", "wor", "eu", "ss", "jp"]    # Reihenfolge fuer Name / Datum
-SS_HASH_FILES = True        # MD5 der ROM-Datei mitsenden, wenn sie lokal erreichbar ist
-SS_MAX_HASH_MB = 200        # groessere Dateien werden nicht gehasht
-SS_NAME_SEARCH = True       # Fallback: Namenssuche, wenn Hash/Dateiname nichts findet
-# Zertifikatspruefung der HTTPS-Verbindung. Nur auf False setzen, wenn ScreenScraper
-# "certificate has expired / CERTIFICATE_VERIFY_FAILED" meldet und du der Verbindung
-# trotzdem vertraust (Zugangsdaten gehen dann ungeprueft ueber das Netz!).
-# Tipp: Mit "pip install certifi" nutzt das Script automatisch ein aktuelles
-# Zertifikats-Bundle - das behebt den Fehler oft, ohne die Pruefung abzuschalten.
+SS_LANG = "en"                                  # language for description / genre
+SS_REGIONS = ["us", "wor", "eu", "ss", "jp"]    # order for name / date
+SS_HASH_FILES = True        # send the MD5 of the ROM file if it can be reached locally
+SS_MAX_HASH_MB = 200        # larger files are not hashed
+SS_NAME_SEARCH = True       # fallback: search by name if hash/file name finds nothing
+# Certificate check of the HTTPS connection. Only set it to False if ScreenScraper
+# reports "certificate has expired / CERTIFICATE_VERIFY_FAILED" and you trust the
+# connection anyway (the login data then go over the net unchecked!).
+# Tip: with "pip install certifi" the script uses an up-to-date certificate bundle
+# automatically - that often fixes the error without switching off the check.
 SS_VERIFY_SSL = True
-SS_DELAY = 0.1              # Sekunden Pause zwischen Anfragen (Ratenlimit)
+SS_DELAY = 0.1              # seconds of pause between requests (rate limit)
 # ==============================================================================
 
 COL_TITLE, COL_PATH = 0, 4
@@ -105,9 +105,9 @@ HIS_FILE = os.path.join(BASE, "History.dat")
 CACHE_FILE = os.path.join(BASE, "ss_cache.json")
 
 
-# ------------------------------------------------------------------ Helfer
+# ------------------------------------------------------------------ helpers
 def rom_stem(path):
-    """'E:\\roms\\Foo (USA).zip' oder './Foo (USA).zip' -> 'Foo (USA)'"""
+    """'E:\\roms\\Foo (USA).zip' or './Foo (USA).zip' -> 'Foo (USA)'"""
     name = re.split(r"[\\/]", path.strip())[-1]
     return os.path.splitext(name)[0]
 
@@ -132,7 +132,7 @@ def players_text(p):
 
 
 def make_game(name, desc, year, developer, publisher, genre, players, rating01):
-    """Einheitliches Spiele-Dict. rating01 = Bewertung von 0.0 bis 1.0 (oder None)."""
+    """Uniform game dict. rating01 = rating from 0.0 to 1.0 (or None)."""
     try:
         score = RATING_TEXT[min(5, max(1, int(float(rating01) * 5 + 0.5)))]
     except (TypeError, ValueError):
@@ -181,11 +181,11 @@ class SSError(Exception):
 
 
 class SSFatal(SSError):
-    """Fehler, bei dem weitere Abfragen sinnlos sind (Zertifikat, Zugangsdaten)."""
+    """Error after which further queries make no sense (certificate, login data)."""
 
 
 def _pick(items, key, prefs):
-    """Aus Liste [{key: 'us', text: ...}] den besten Eintrag nach Vorgabe waehlen."""
+    """Choose the best entry from a list [{key: 'us', text: ...}] by preference."""
     if not items:
         return ""
     if isinstance(items, dict):
@@ -198,7 +198,7 @@ def _pick(items, key, prefs):
 
 
 def ss_parse(jeu):
-    """ScreenScraper-'jeu'-Objekt -> make_game()-Dict."""
+    """ScreenScraper 'jeu' object -> make_game() dict."""
     name = _pick(jeu.get("noms"), "region", SS_REGIONS)
     desc = _pick(jeu.get("synopsis"), "langue", [SS_LANG, "en"])
     date = _pick(jeu.get("dates"), "region", SS_REGIONS)
@@ -219,13 +219,13 @@ def ss_parse(jeu):
     rating01 = None
     note = (jeu.get("note") or {}).get("text", "")
     if str(note).strip().isdigit():
-        rating01 = float(note) / 20.0                  # ScreenScraper: Note von 0-20
+        rating01 = float(note) / 20.0                  # ScreenScraper: rating from 0-20
     return make_game(name, desc, date, dev, pub, " / ".join(names), players, rating01)
 
 
 def parse_json(body):
-    """JSON tolerant parsen: ScreenScraper liefert teils rohe Zeilenumbrueche/Tabs in Texten
-    (strict=False) oder PHP-Warnungen vor/hinter dem JSON."""
+    """Parse JSON tolerantly: ScreenScraper sometimes sends raw line breaks/tabs in texts
+    (strict=False) or PHP warnings before/after the JSON."""
     try:
         return json.loads(body, strict=False)
     except ValueError:
@@ -235,7 +235,7 @@ def parse_json(body):
                 return json.loads(body[a:b + 1], strict=False)
             except ValueError:
                 pass
-        raise SSError("Antwort von ScreenScraper nicht lesbar: " + body.strip()[:120].replace("\n", " "))
+        raise SSError("Answer from ScreenScraper not readable: " + body.strip()[:120].replace("\n", " "))
 
 
 def ss_request(endpoint, **params):
@@ -249,7 +249,7 @@ def ss_request(endpoint, **params):
     if not SS_VERIFY_SSL:
         ctx = ssl._create_unverified_context()
     else:
-        try:                                   # optional: aktuelles CA-Bundle (pip install certifi)
+        try:                                   # optional: current CA bundle (pip install certifi)
             import certifi
             ctx = ssl.create_default_context(cafile=certifi.where())
         except ImportError:
@@ -261,39 +261,39 @@ def ss_request(endpoint, **params):
             break
         except urllib.error.HTTPError as e:
             if e.code in (430, 431):
-                raise QuotaExceeded("Tageslimit bei ScreenScraper erreicht (HTTP %d)" % e.code)
+                raise QuotaExceeded("daily limit at ScreenScraper reached (HTTP %d)" % e.code)
             if e.code == 404:
-                return None                                  # nicht gefunden
+                return None                                  # not found
             if e.code in (401, 403):
-                raise SSFatal("Zugangsdaten abgelehnt (HTTP %d) - SS_DEVID/SS_DEVPASSWORD/"
-                              "SS_USER/SS_PASSWORD pruefen" % e.code)
+                raise SSFatal("login data refused (HTTP %d) - check SS_DEVID/SS_DEVPASSWORD/"
+                              "SS_USER/SS_PASSWORD" % e.code)
             if e.code in (429, 423, 500, 502, 503) and attempt < 2:
-                time.sleep(5 * (attempt + 1))                # Server ausgelastet -> warten
+                time.sleep(5 * (attempt + 1))                # server busy -> wait
                 continue
-            raise SSError("HTTP %d von ScreenScraper" % e.code)
+            raise SSError("HTTP %d from ScreenScraper" % e.code)
         except (urllib.error.URLError, ssl.SSLError) as e:
             reason = getattr(e, "reason", e)
             if isinstance(reason, ssl.SSLError) or isinstance(e, ssl.SSLError):
-                raise SSFatal("SSL-Zertifikatsfehler (%s). Pruefe Datum/Uhrzeit des PCs und ob "
-                              "https://api.screenscraper.fr im Browser oeffnet. Falls das "
-                              "Zertifikat serverseitig abgelaufen ist, kannst du im "
-                              "Definitionsteil SS_VERIFY_SSL = False setzen." % reason)
+                raise SSFatal("SSL certificate error (%s). Check the date/time of the PC and whether "
+                              "https://api.screenscraper.fr opens in the browser. If the "
+                              "certificate has expired on the server, you can set "
+                              "SS_VERIFY_SSL = False in the settings part." % reason)
             if attempt < 2:
                 time.sleep(3)
                 continue
-            raise SSError("Keine Verbindung zu ScreenScraper: %s" % reason)
-    if not body.strip().startswith("{"):                     # Fehler kommen teils als Klartext
+            raise SSError("no connection to ScreenScraper: %s" % reason)
+    if not body.strip().startswith("{"):                     # errors sometimes come as plain text
         low = body.lower()
         if "quota" in low or "maximum" in low:
             raise QuotaExceeded(body.strip()[:150])
         if "non trouv" in low or "not found" in low:
             return None
-        raise SSError("Unerwartete Antwort: " + body.strip()[:150])
+        raise SSError("unexpected answer: " + body.strip()[:150])
     return parse_json(body).get("response", {})
 
 
 def file_hashes(path):
-    """(md5, groesse) der lokalen Datei oder (None, None)."""
+    """(md5, size) of the local file or (None, None)."""
     if not (SS_HASH_FILES and path and os.path.isfile(path)):
         return None, None
     if os.path.splitext(path)[1].lower() in (".m3u", ".cue"):
@@ -309,7 +309,7 @@ def file_hashes(path):
 
 
 def ss_lookup(path):
-    """Spiel bei ScreenScraper abfragen. Gibt make_game()-Dict oder None zurueck."""
+    """Look up a game at ScreenScraper. Returns a make_game() dict or None."""
     fname = rom_filename(path)
     ext = os.path.splitext(fname)[1].lower()
     md5, size = file_hashes(path)
@@ -376,7 +376,7 @@ def write_romdata(lines, rows, games):
 
 # ------------------------------------------------------------------ History.dat
 def read_history_names():
-    """Alle $info=-Namen der vorhandenen History.dat (klein geschrieben)."""
+    """All $info= names of the existing History.dat (lower case)."""
     names = set()
     if not os.path.isfile(HIS_FILE):
         return names
@@ -421,9 +421,9 @@ def build_history(games, rows, used_sources):
         if g["score"]:
             e.append("Score : %s " % g["score"])
         e += [" ", " ", "$end", "", ""]
-        for nm in names:                       # je Name ein eigener Eintrag
+        for nm in names:                       # a separate entry for each name
             k = nm.strip().lower()
-            if k in seen:                      # Duplikat-Check: $info-Name schon vorhanden
+            if k in seen:                      # duplicate check: $info name already there
                 dups.append(nm)
                 continue
             seen.add(k)
@@ -442,7 +442,7 @@ def build_history(games, rows, used_sources):
     with open(HIS_FILE, "wb") as f:
         f.write(content.encode(ENC, errors="replace"))
     if dups:
-        print("History.dat : %d doppelte Eintraege uebersprungen:" % len(dups))
+        print("History.dat : %d duplicate entries skipped:" % len(dups))
         for d in dups:
             print("   = " + d)
     return len(entries)
@@ -451,22 +451,22 @@ def build_history(games, rows, used_sources):
 # ------------------------------------------------------------------ main
 def main():
     if SOURCE_MODE not in ("xml", "xml_then_screenscraper", "screenscraper"):
-        sys.exit("SOURCE_MODE ungueltig: " + SOURCE_MODE)
+        sys.exit("invalid SOURCE_MODE: " + SOURCE_MODE)
     if not os.path.isfile(ROM_FILE):
-        sys.exit("Datei fehlt: " + ROM_FILE)
+        sys.exit("file missing: " + ROM_FILE)
     use_xml = SOURCE_MODE in ("xml", "xml_then_screenscraper")
     use_ss = SOURCE_MODE in ("xml_then_screenscraper", "screenscraper")
     if use_xml and not os.path.isfile(XML_FILE) and SOURCE_MODE == "xml":
-        sys.exit("Datei fehlt: " + XML_FILE)
+        sys.exit("file missing: " + XML_FILE)
     if use_ss and not (SS_DEVID and SS_DEVPASSWORD):
-        sys.exit("Fuer ScreenScraper bitte SS_DEVID und SS_DEVPASSWORD im Definitionsteil eintragen.")
+        sys.exit("For ScreenScraper please enter SS_DEVID and SS_DEVPASSWORD in the settings part.")
 
     xml_games = load_xml_games() if use_xml else {}
     xml_lower = {k.lower(): k for k in xml_games}
     lines, rows = read_romdata()
     cache = load_cache() if use_ss else {}
     if use_ss:
-        atexit.register(save_cache, cache)    # auch bei Strg+C / Fehler sichern
+        atexit.register(save_cache, cache)    # save also on Ctrl+C / error
     games, miss, used = {}, [], set()
     ss_stop = False
     ss_new = 0
@@ -481,7 +481,7 @@ def main():
         if r["in_hist"]:
             in_hist_n += 1
             if r["complete"] and not ROMDATA_UPDATE_EXISTING:
-                skipped += 1                  # ROMData-Zeile schon voll, History vorhanden
+                skipped += 1                  # ROMData line already complete, history there
                 continue
         key = stem if stem in xml_games else xml_lower.get(stem.lower())
         if key:
@@ -499,14 +499,14 @@ def main():
                     g = ss_lookup(r["path"])
                     cache[stem] = g
                     ss_new += 1
-                    print("  ScreenScraper: %s -> %s" % (stem, "gefunden" if g else "nicht gefunden"))
+                    print("  ScreenScraper: %s -> %s" % (stem, "found" if g else "not found"))
                 except QuotaExceeded as e:
-                    print("  ! %s - weitere Abfragen gestoppt, bisherige Treffer bleiben "
-                          "im Cache (morgen erneut starten)." % e)
+                    print("  ! %s - further queries stopped, the matches so far stay "
+                          "in the cache (start again tomorrow)." % e)
                     ss_stop = True
                     g = None
                 except SSFatal as e:
-                    print("  ! %s - weitere Abfragen gestoppt." % e)
+                    print("  ! %s - further queries stopped." % e)
                     ss_stop = True
                     g = None
                 except SSError as e:
@@ -524,32 +524,32 @@ def main():
     if use_ss:
         save_cache(cache)
     if HISTORY_MODE == "merge" and rows and skipped == len(rows):
-        print("Nichts zu tun: alle %d ROMs sind in ROMData.dat vollstaendig und stehen in der History.dat." % skipped)
+        print("Nothing to do: all %d ROMs are complete in ROMData.dat and are in the History.dat." % skipped)
         return
     if not games and not xml_games:
-        sys.exit("Keine Infos erhalten - ROMData.dat und History.dat wurden NICHT veraendert.")
+        sys.exit("No information received - ROMData.dat and History.dat were NOT changed.")
     write_romdata(lines, rows, games)
-    # Spiele nur in der XML (nicht in ROMData) kommen zusaetzlich in History.dat
+    # games only in the XML (not in ROMData) also go into the History.dat
     for k, g in xml_games.items():
         if k not in games:
             games[k] = g
             used.add("EmulationStation gamelist.xml")
     n = build_history(games, rows, sorted(used) or ["-"])
 
-    print("ROMData.dat : %d von %d Zeilen befuellt" % (sum(1 for r in rows if r.get("key")), len(rows)))
+    print("ROMData.dat : %d of %d lines filled" % (sum(1 for r in rows if r.get("key")), len(rows)))
     if ss_stop:
-        print("   ! ScreenScraper-Abfrage vorzeitig gestoppt: %d ROMs ohne Infos (siehe Meldung oben)." % len(miss))
+        print("   ! ScreenScraper queries stopped early: %d ROMs without information (see the message above)." % len(miss))
     else:
         for m in miss:
-            print("   ! keine Infos gefunden fuer ROM: " + m)
+            print("   ! no information found for ROM: " + m)
     for k in xml_games:
         if k not in {r.get("key") for r in rows} and k.strip().lower() not in hist_known:
-            print("   ! nicht in ROMData.dat (nur in History.dat): " + k)
+            print("   ! not in ROMData.dat (only in History.dat): " + k)
     if HISTORY_MODE == "merge":
-        print("History.dat : %d ROMs schon vorhanden (unveraendert), %d neue Eintraege angehaengt"
+        print("History.dat : %d ROMs already there (unchanged), %d new entries appended"
               % (in_hist_n, n))
     else:
-        print("History.dat : %d Eintraege geschrieben" % n)
+        print("History.dat : %d entries written" % n)
 
 
 if __name__ == "__main__":

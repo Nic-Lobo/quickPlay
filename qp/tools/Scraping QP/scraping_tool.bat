@@ -6,10 +6,10 @@ title Scraping QuickPlay
 chcp 65001 >nul
 set PYTHONUTF8=1
 if "%~1"=="" goto :NOARG
-rem python (3.12 here) first: "py -3" (3.15) gave an SSL certificate error with ScreenScraper
+rem "python" first: with some Python versions "py -3" gave an SSL certificate error with ScreenScraper
 set "PY=py -3"
 where python >nul 2>&1 && set "PY=python"
-%PY% "%~dp0Scraping_QP.py" --oeffnen --ordner "%~1"
+%PY% "%~dp0scraping_qp.py" --open --folder "%~1"
 echo.
 pause
 exit /b 0
