@@ -19,6 +19,9 @@ INHALT
   Systeme_fuer_Softlinks.txt   welche QP-Ordner verlinkt werden
   Systemnamen_Zuordnung.csv    QP-System (Spalte QP_name) -> ES-Kurzname (Spalte ES_name);
                                Systeme ohne ES-Pendant stehen nicht drin
+  Zuordnung_pruefen.bat        vergleicht die Zuordnung mit dats\systems.dat und zeigt
+                               abweichende Systeme (z. B. nach Umbenennen); aendert nichts,
+                               Ergebnis auch in Zuordnung_pruefen.log
   Liesmich.txt                 diese Datei
 Logs (Softlinks_*.log) und Softlinks_angelegt_*.csv entstehen im selben Ordner.
 
@@ -34,6 +37,11 @@ ABLAUF
   2. Ordner in Systeme_fuer_Softlinks.txt eintragen
   3. Softlinks_TEST.bat     -> Log pruefen
   4. ES-DE und QuickPlay schliessen, Softlinks_AUSFUEHREN.bat
+
+NACH DEM UMBENENNEN EINES SYSTEMS
+  Zuordnung_pruefen.bat starten. Rot = QP_name steht nicht (mehr) in systems.dat,
+  mit Vorschlag, falls ein aehnlicher Name gefunden wird -> in der CSV korrigieren.
+  Die Liste "nur zur Info" zeigt Systeme ohne Eintrag (meist ohne ES-Pendant).
 
 RUECKGAENGIG
   Softlinks_angelegt_<Zeit>.csv listet alle angelegten Links.
