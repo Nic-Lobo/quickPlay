@@ -873,10 +873,12 @@ end;
 procedure TFrmMediaPanelOptions.VTTabsChecked(Sender: TBaseVirtualTree;
   Node: PVirtualNode);
 var
-  Index : Integer;
+  Index, i, LastEnabled : Integer;
   Tab : PTabRec;
+  Sys : TJMediaSystem;
 begin
   Tab := Sender.GetNodeData(Node);
+  Sys := MS.Systems[_SelectedSystem];
 
   Index := MS.Systems[_SelectedSystem].IndexOf(Tab^.Name);
 
@@ -889,12 +891,28 @@ begin
 
   //by now index will point to either a previous tab, or a newly created one.
   if Sender.CheckState[Node] in [csCheckedNormal, csCheckedPressed] then
-    MS.Systems[_SelectedSystem].Tabs[Index].Enabled := True
+  begin
+    //a tab that gets enabled goes behind the enabled tabs. It may have been
+    //set up earlier (e.g. Game History in the default config) and would
+    //otherwise jump to its old place, often the first.
+    if not Sys.Tabs[Index].Enabled then
+    begin
+      LastEnabled := -1;
+      for i := 0 to Sys.TabCount-1 do
+        if (i <> Index) and Sys.Tabs[i].Enabled then
+          LastEnabled := i;
+      if Index < LastEnabled then
+      begin
+        Sys.MoveTab(Index, LastEnabled);
+        Index := LastEnabled;
+      end;
+    end;
+    Sys.Tabs[Index].Enabled := True;
+  end
   else
     MS.Systems[_SelectedSystem].Tabs[Index].Enabled := False;
 
-  Sender.Sort(Node, 0, sdAscending, true);
-  //Sender.SortTree(0, sdAscending, True);
+  Sender.SortTree(0, sdAscending, True);
 
   RefreshSystemStatus(_SelectedSystem);
 
