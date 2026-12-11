@@ -30,7 +30,7 @@ uses
   Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Menus,
   VirtualTrees, VirtualTrees.Types, StdCtrls, Contnrs, JvBaseDlg, JvBrowseFolder,
   ComCtrls, Dialogs, JvComponent, Mask, JvExMask, JvToolEdit, fJWinFontForm,
-  uQPVTEditor;
+  uQPVTEditor, uEmuUtils;
 
 type
 
@@ -43,6 +43,7 @@ type
     FSystem : String;
     FOrgName : String;     // folder name on disk
     FAsParent : Boolean;   // "Rename as parent folder": takes the place of the parent in QP
+    FSkipScan : Boolean;   // empty parent folder (no ROMs of its own): not scanned
   published
     Property Name : String Read FName Write FName;
     Property Path : String Read FPath Write FPath;
@@ -51,6 +52,7 @@ type
     Property System : String read FSystem write FSystem;
     Property OrgName : String read FOrgName write FOrgName;
     Property AsParent : Boolean read FAsParent write FAsParent;
+    Property SkipScan : Boolean read FSkipScan write FSkipScan;
     constructor create(name, path, emulator : String);
   end;
 
@@ -106,14 +108,15 @@ type
     { Private declarations }
     ScanList : TObjectList;
     RootDir : String;
-    SysWords : TStringList;        // QP system names, Objects = TStringList of their words
-    Aliases : TStringList;         // normalised folder name = system name
-    RecEmus : TStringList;         // names of recommended EFind entries
+    Detector : TQPSystemDetector;  // system / emulator from folder names (uEmuUtils)
     PopupNode : PVirtualNode;
     MnuScan : TPopupMenu;
+    ChkSkipEmpty : TCheckBox;       // created at runtime
+    FAllExts : String;              // cache for AllKnownFileExts
+    function  DirHasRomFiles(const Dir, ASystem : String) : Boolean;
+    procedure ChkSkipEmptyClick(Sender: TObject);
     procedure InitiateTree(RootPath : String);
     procedure RemoveNodeAndData(Node : PVirtualNode);
-    procedure LoadDetectionData;
     function  DetectSystem(const FolderName : String) : String;
     function  PickEmulator(const ASystem : String) : String;
     procedure DetectForDir(ScanDir, ParentDir : TQPScanDir);
@@ -135,7 +138,7 @@ implementation
 
 uses JclStrings, uJVirtualTree, fMain, FindFile, IniFiles,
   uRom, uJFile, uRomList, uEmuList, uJCompression, uQPMiscTypes,
-  uQPCompObj, uEmuUtils;
+  uQPCompObj;
 
 {$R *.dfm}
 
@@ -144,42 +147,6 @@ const
   COL_EMU = 1;   // second column of the .dfm
   COL_SYS = 2;   // added at runtime, shown between Directory and Emulator
   COL_GM  = 3;   // added at runtime
-
-{-----------------------------------------------------------------------------}
-
-// lower case, accents removed, everything that is not a letter or digit
-// becomes a space, multiple spaces are reduced to one.
-function NormaliseName(const S : String) : String;
-const
-  // a-grave .. c-cedilla (Latin-1 code points), mapped to AccTo
-  AccFrom = #$E0#$E1#$E2#$E3#$E4#$E5#$E8#$E9#$EA#$EB#$EC#$ED#$EE#$EF#$F2#$F3#$F4#$F5#$F6#$F9#$FA#$FB#$FC#$FD#$FF#$F1#$E7;
-  AccTo   = 'aaaaaaeeeeiiiiooooouuuuyync';
-var
-  i, p : Integer;
-  c : Char;
-  LastSpace : Boolean;
-begin
-  Result := '';
-  LastSpace := True;
-  for i := 1 to Length(S) do
-  begin
-    c := AnsiLowerCase(S[i])[1];
-    p := Pos(c, AccFrom);
-    if p > 0 then
-      c := AccTo[p];
-    if CharInSet(c, ['a'..'z', '0'..'9']) then
-    begin
-      Result := Result + c;
-      LastSpace := False;
-    end
-    else if not LastSpace then
-    begin
-      Result := Result + ' ';
-      LastSpace := True;
-    end;
-  end;
-  Result := Trim(Result);
-end;
 
 {-----------------------------------------------------------------------------}
 
@@ -194,6 +161,7 @@ begin
   FSystem := '';
   FGoodMerge := False;
   FAsParent := False;
+  FSkipScan := False;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -246,14 +214,7 @@ begin
   //create the objectlist
   ScanList := TObjectlist.Create(True);
 
-  SysWords := TStringList.Create;
-  SysWords.OwnsObjects := True;
-  Aliases := TStringList.Create;
-  RecEmus := TStringList.Create;
-  RecEmus.Sorted := True;
-  RecEmus.Duplicates := dupIgnore;
-  RecEmus.CaseSensitive := False;
-  LoadDetectionData;
+  Detector := TQPSystemDetector.Create;
 
   // more room for the new columns
   Extra := 330;
@@ -285,6 +246,21 @@ begin
 
   VTscan.TreeOptions.StringOptions := VTscan.TreeOptions.StringOptions + [toShowStaticText];
 
+  // "Skip empty parent folders": No-Intro style sets have the ROMs in a
+  // subfolder "roms" (plus e.g. "roms japan", "more") of the system folder
+  ChkSkipEmpty := TCheckBox.Create(Self);
+  ChkSkipEmpty.Parent := Self;
+  ChkSkipEmpty.Left := ChkAutoMirror.Left + ChkAutoMirror.Width + 20;
+  ChkSkipEmpty.Top := ChkAutoMirror.Top;
+  ChkSkipEmpty.Width := Self.ClientWidth - ChkSkipEmpty.Left - 12;
+  ChkSkipEmpty.Caption := 'Skip empty parent folders (their "roms" subfolder takes their place)';
+  ChkSkipEmpty.Hint := 'A folder without ROMs of its own is not added.  If it has only one'
+    + ' subfolder, or one called "roms", that subfolder gets its name and its place;'
+    + ' the other subfolders stay below it.';
+  ChkSkipEmpty.ShowHint := True;
+  ChkSkipEmpty.Checked := True;
+  ChkSkipEmpty.OnClick := ChkSkipEmptyClick;
+
   // clicks are handled in VTscanMouseUp (edit the clicked cell, popup menu)
   VTscan.OnFocusChanged := nil;
   VTscan.OnMouseUp := VTscanMouseUp;
@@ -311,201 +287,20 @@ procedure TRecursiveFrm.FormDestroy(Sender: TObject);
 begin
   ScanList.Clear;
   FreeAndNil(ScanList);
-  FreeAndNil(SysWords);
-  FreeAndNil(Aliases);
-  FreeAndNil(RecEmus);
+  FreeAndNil(Detector);
 end;
 
 {-----------------------------------------------------------------------------}
 
-// Loads the QP systems, the folder name aliases and the recommended
-// EFind entries.  dats\SystemAliases.ini is created from the built-in
-// default if it is missing.
-procedure TRecursiveFrm.LoadDetectionData;
-var
-  Lst, Words, Sections : TStringList;
-  i, j : Integer;
-  AliasFile, Key : String;
-  Ini : TMemIniFile;
-  Res : TResourceStream;
-  SR : TSearchRec;
-begin
-  // systems and their words
-  if FileExists(MainFrm.Settings.Paths.SystemsFile) then
-  begin
-    Lst := TStringList.Create;
-    try
-      Lst.LoadFromFile(MainFrm.Settings.Paths.SystemsFile);
-      for i := 0 to Lst.Count-1 do
-        if Trim(Lst[i]) <> '' then
-        begin
-          Words := TStringList.Create;
-          Words.Delimiter := ' ';
-          Words.StrictDelimiter := True;
-          Words.DelimitedText := NormaliseName(Lst[i]);
-          SysWords.AddObject(Trim(Lst[i]), Words);
-        end;
-    finally
-      FreeAndNil(Lst);
-    end;
-  end;
-
-  // aliases
-  AliasFile := MainFrm.Settings.Paths.CfgDir + 'SystemAliases.ini';
-  if (not FileExists(AliasFile)) and MainFrm.Settings.AllowWrite then
-  begin
-    try
-      Res := TResourceStream.Create(HInstance, 'aliases_txt', 'TEXT');
-      try
-        Res.SaveToFile(AliasFile);
-      finally
-        FreeAndNil(Res);
-      end;
-    except
-      // no built-in default: detection works without aliases
-    end;
-  end;
-  if FileExists(AliasFile) then
-  begin
-    Ini := TMemIniFile.Create(AliasFile);
-    Lst := TStringList.Create;
-    try
-      Ini.ReadSectionValues('Aliases', Lst);
-      for i := 0 to Lst.Count-1 do
-      begin
-        Key := NormaliseName(Lst.Names[i]);
-        if (Key <> '') and (Trim(Lst.ValueFromIndex[i]) <> '') then
-          Aliases.Values[Key] := Trim(Lst.ValueFromIndex[i]);
-      end;
-    finally
-      FreeAndNil(Lst);
-      FreeAndNil(Ini);
-    end;
-  end;
-
-  // recommended EFind entries (Recommended=1)
-  if FindFirst(MainFrm.Settings.Paths.EFindDir + '*.ini', faAnyFile, SR) = 0 then
-  begin
-    try
-      repeat
-        Ini := TMemIniFile.Create(MainFrm.Settings.Paths.EFindDir + SR.Name);
-        Sections := TStringList.Create;
-        try
-          Ini.ReadSections(Sections);
-          for j := 0 to Sections.Count-1 do
-            if Ini.ReadBool(Sections[j], 'Recommended', False) then
-              RecEmus.Add(Sections[j]);
-        finally
-          FreeAndNil(Sections);
-          FreeAndNil(Ini);
-        end;
-      until FindNext(SR) <> 0;
-    finally
-      FindClose(SR);
-    end;
-  end;
-end;
-
-{-----------------------------------------------------------------------------}
-
-// System for a folder name: exact alias, then all words of a system name
-// (the system with the most words wins), then an alias the name starts with.
+// detection itself: uEmuUtils.TQPSystemDetector (also used by F7 / F8)
 function TRecursiveFrm.DetectSystem(const FolderName : String) : String;
-var
-  N, Key : String;
-  FW, SW : TStringList;
-  i, w, BestCount, BestLen, BestAlias : Integer;
-  AllFound : Boolean;
 begin
-  Result := '';
-  N := NormaliseName(FolderName);
-  if N = '' then
-    Exit;
-
-  // 1. exact alias
-  i := Aliases.IndexOfName(N);
-  if i <> -1 then
-  begin
-    Result := Aliases.ValueFromIndex[i];
-    Exit;
-  end;
-
-  // 2. all words of a system name
-  FW := TStringList.Create;
-  try
-    FW.Delimiter := ' ';
-    FW.StrictDelimiter := True;
-    FW.DelimitedText := N;
-    BestCount := 0;
-    BestLen := 0;
-    for i := 0 to SysWords.Count-1 do
-    begin
-      SW := TStringList(SysWords.Objects[i]);
-      if SW.Count = 0 then
-        Continue;
-      AllFound := True;
-      for w := 0 to SW.Count-1 do
-        if FW.IndexOf(SW[w]) = -1 then
-        begin
-          AllFound := False;
-          Break;
-        end;
-      if AllFound and ((SW.Count > BestCount) or
-         ((SW.Count = BestCount) and (Length(SysWords[i]) > BestLen))) then
-      begin
-        Result := SysWords[i];
-        BestCount := SW.Count;
-        BestLen := Length(SysWords[i]);
-      end;
-    end;
-  finally
-    FreeAndNil(FW);
-  end;
-  if Result <> '' then
-    Exit;
-
-  // 3. name starts with an alias (e.g. "GoodN64 v3.27"), longest alias wins
-  BestAlias := -1;
-  for i := 0 to Aliases.Count-1 do
-  begin
-    Key := Aliases.Names[i];
-    if (Pos(Key + ' ', N) = 1) and
-       ((BestAlias = -1) or (Length(Key) > Length(Aliases.Names[BestAlias]))) then
-      BestAlias := i;
-  end;
-  if BestAlias <> -1 then
-    Result := Aliases.ValueFromIndex[BestAlias];
+  Result := Detector.DetectSystem(FolderName);
 end;
 
-{-----------------------------------------------------------------------------}
-
-// Emulator for a system: the recommended one if there is one, else the first.
 function TRecursiveFrm.PickEmulator(const ASystem : String) : String;
-var
-  Emus : TStringList;
-  i, j : Integer;
 begin
-  Result := '';
-  if ASystem = '' then
-    Exit;
-  Emus := TStringList.Create;
-  try
-    MainFrm.EmuList.EmusToStrings(Emus, cfEmuBySys, ASystem);
-    if Emus.Count = 0 then
-      Exit;
-    Result := Emus[0];
-    for i := 0 to Emus.Count-1 do
-      for j := 0 to RecEmus.Count-1 do
-        // emulator names can have a suffix (" 1", " Win32") added by QP
-        if SameText(Emus[i], RecEmus[j]) or
-           (Pos(AnsiLowerCase(RecEmus[j]) + ' ', AnsiLowerCase(Emus[i])) = 1) then
-        begin
-          Result := Emus[i];
-          Exit;
-        end;
-  finally
-    FreeAndNil(Emus);
-  end;
+  Result := Detector.PickEmulator(ASystem);
 end;
 
 {-----------------------------------------------------------------------------}
@@ -560,7 +355,8 @@ end;
 procedure TRecursiveFrm.VTscanInitChildren(Sender: TBaseVirtualTree;
   Node: PVirtualNode; var ChildCount: Cardinal);
 var
-  ChildNode : PvirtualNode;
+  ChildNode, MainNode : PvirtualNode;
+  ChildDir : TQPScanDir;
   NewName : String;
   SR: TSearchRec;
   CurDir : TQPScanDir;
@@ -588,6 +384,40 @@ begin
         end;
       until FindNext(SR) <> 0;
       ChildCount := Node.ChildCount;
+
+      // "Skip empty parent folders": a folder without ROM files of its own
+      // is not scanned; its only subfolder, or its subfolder "roms", takes
+      // its name and its place in QuickPlay (other subfolders stay below it)
+      if (ChkSkipEmpty <> nil) and ChkSkipEmpty.Checked and
+         (Sender.GetNodeLevel(Node) > 0) and (ChildCount > 0) and
+         (not DirHasRomFiles(CurDir.Path, CurDir.System)) then
+      begin
+        CurDir.SkipScan := True;
+        MainNode := nil;
+        if ChildCount = 1 then
+          MainNode := Sender.GetFirstChild(Node)
+        else
+        begin
+          ChildNode := Sender.GetFirstChild(Node);
+          while (ChildNode <> nil) and (MainNode = nil) do
+          begin
+            ChildDir := TQPScanDir(GetObject(Sender, ChildNode));
+            if (ChildDir <> nil) and
+               (SameText(ChildDir.OrgName, 'roms') or SameText(ChildDir.OrgName, 'rom')) then
+              MainNode := ChildNode;
+            ChildNode := Sender.GetNextSibling(ChildNode);
+          end;
+        end;
+        if MainNode <> nil then
+        begin
+          ChildDir := TQPScanDir(GetObject(Sender, MainNode));
+          if ChildDir <> nil then
+          begin
+            ChildDir.Name := CurDir.Name;
+            ChildDir.AsParent := True;
+          end;
+        end;
+      end;
 
       // finally sort node
       if ChildCount > 0 then
@@ -680,6 +510,9 @@ begin
   CellText := '';
   ScanDir := TQPScanDir(GetObject(Sender, Node));
   if ScanDir = nil then
+    Exit;
+  // static text (toShowStaticText) only in the directory column
+  if (TextType <> ttNormal) and (Column <> COL_DIR) then
     Exit;
   Case Column of
   COL_DIR: if TextType = ttNormal then
@@ -961,6 +794,69 @@ end;
 
 {-----------------------------------------------------------------------------}
 
+// True if the folder itself (not its subfolders) holds files with the
+// extensions of the system (all known extensions without a system).
+function TRecursiveFrm.DirHasRomFiles(const Dir, ASystem : String) : Boolean;
+var
+  Filter, E : String;
+  Exts : TStringList;
+  SR : TSearchRec;
+  i : Integer;
+begin
+  Result := False;
+  if SystemHasFileExts(ASystem) then
+    Filter := uEmuUtils.FileExtsForSystem(ASystem)
+  else
+  begin
+    if FAllExts = '' then
+      FAllExts := AllKnownFileExts;
+    Filter := FAllExts;
+  end;
+
+  Exts := TStringList.Create;
+  try
+    Exts.Delimiter := ';';
+    Exts.StrictDelimiter := True;
+    Exts.DelimitedText := LowerCase(Filter);
+    for i := 0 to Exts.Count-1 do
+      Exts[i] := Trim(Exts[i]);
+    Exts.Sorted := True;
+    Exts.CaseSensitive := False;
+
+    if FindFirst(IncludeTrailingPathDelimiter(Dir) + '*.*', faAnyFile, SR) = 0 then
+    begin
+      try
+        repeat
+          if (SR.Attr and faDirectory) = 0 then
+          begin
+            E := '*' + LowerCase(ExtractFileExt(SR.Name));
+            if (E <> '*') and (Exts.IndexOf(E) <> -1) then
+            begin
+              Result := True;
+              Break;
+            end;
+          end;
+        until FindNext(SR) <> 0;
+      finally
+        FindClose(SR);
+      end;
+    end;
+  finally
+    FreeAndNil(Exts);
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+procedure TRecursiveFrm.ChkSkipEmptyClick(Sender: TObject);
+begin
+  // the tree is built with this option: build it again
+  if DirectoryExists(TxtDir.Text) then
+    InitiateTree(TxtDir.Text);
+end;
+
+{-----------------------------------------------------------------------------}
+
 // Relative path of a node in QuickPlay, built from the (possibly renamed)
 // names.  "Rename as parent folder" puts the node in place of its parent.
 function TRecursiveFrm.QPRelPath(Node : PVirtualNode) : String;
@@ -1093,7 +989,8 @@ begin
       begin
         ScanDir := TQPScanDir(GetObject(VTscan, Node));
 
-        if (ScanDir <> nil) and (VTscan.CheckState[Node] = csCheckedNormal) then
+        if (ScanDir <> nil) and (VTscan.CheckState[Node] = csCheckedNormal) and
+           (not ScanDir.SkipScan) then
         begin
 
           //the directory for the new data file, from the names in QuickPlay

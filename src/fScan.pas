@@ -50,6 +50,7 @@ type
     FCurrentDir : string;
     procedure init();
     Procedure SetupFileExts(ForSys : String);
+    procedure ApplyDetectedSystem(const Dir : String);
     
   public
     { Public declarations }
@@ -58,7 +59,8 @@ type
 implementation
 
 uses fMain, uJUtilities, uEmuList, uRomList, inifiles, JCLStrings, uQPConst,
-  uQPCompObj, uJCompression, uQPMiscTypes, ujMiscResourceStrs, uFolderDialog;
+  uQPCompObj, uJCompression, uQPMiscTypes, ujMiscResourceStrs, uFolderDialog,
+  uEmuUtils;
 
 {$R *.DFM}
 
@@ -318,9 +320,41 @@ begin
     //add the directory to the list
     ListDirs.Items.Add(jvBrowse.Directory);
 
+    //system and emulator from the folder name (as in the Multi-Directory Scan)
+    ApplyDetectedSystem(jvBrowse.Directory);
+
     //change the last previous scan directory to this one
     FPreviousScanDir := jvBrowse.Directory;
     
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// Detects the system from the folder name (or its parent) and selects it,
+// with its file extensions and its recommended emulator.  Nothing changes
+// if no system is recognised.
+procedure TScanForm.ApplyDetectedSystem(const Dir : String);
+var
+  Detector : TQPSystemDetector;
+  Sys, Emu : String;
+  Idx : Integer;
+begin
+  Detector := TQPSystemDetector.Create;
+  try
+    Sys := Detector.DetectFromDir(Dir);
+    if Sys = '' then
+      Exit;
+    Idx := CmbSystem.Items.IndexOf(Sys);
+    if Idx = -1 then
+      Exit;
+    CmbSystem.ItemIndex := Idx;
+    CmbSystemChange(CmbSystem);   // emulators of the system and its file extensions
+    Emu := Detector.PickEmulator(Sys);
+    if Emu <> '' then
+      CmbEmu.ItemIndex := CmbEmu.Items.IndexOf(Emu);
+  finally
+    FreeAndNil(Detector);
   end;
 end;
 

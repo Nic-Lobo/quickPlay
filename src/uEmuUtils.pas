@@ -15,11 +15,32 @@ Uses SysUtils, Classes, Windows, uEmuList, uEmu;
 procedure EmuMirrorChange(OldName, NewName: String);
 Function FileExtsForSystem(inSystem : String) : String;
 function NewListDataCheck(Old, New: TQPEmuList):boolean;
+function NormaliseSystemName(const S : String) : String;
+
+type
+  // Detects the QuickPlay system from a folder name (all words of a system
+  // name, or dats\SystemAliases.ini) and picks the emulator for a system
+  // (the recommended EFind entry, else the first one).  Used by the
+  // Multi-Directory Scan, Scan for ROMs (F8) and Add a ROM (F7).
+  TQPSystemDetector = class
+  private
+    SysWords : TStringList;        // QP system names, Objects = TStringList of their words
+    Aliases : TStringList;         // normalised folder name = system name
+    RecEmus : TStringList;         // names of recommended EFind entries
+    procedure LoadData;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    function DetectSystem(const FolderName : String) : String;
+    // the folder itself, else its parent folder (e.g. ...\Sega Genesis\roms)
+    function DetectFromDir(const Dir : String) : String;
+    function PickEmulator(const ASystem : String) : String;
+  end;
 
 implementation
 
 uses FindFile, IniFiles, JCLStrings, fMain, fEmuChanges, uRomUtils, uQPConst,
-  uQPCompObj;
+  uQPCompObj, uQPMiscTypes;
 
 Procedure EmuMirrorChange(OldName, NewName : String);
 Var
@@ -201,5 +222,298 @@ begin
 end;
 
 {-----------------------------------------------------------------------------}
+
+{-----------------------------------------------------------------------------}
+{ TQPSystemDetector }
+{-----------------------------------------------------------------------------}
+
+// lower case, accents removed, everything that is not a letter or digit
+// becomes a space, multiple spaces are reduced to one.
+function NormaliseSystemName(const S : String) : String;
+const
+  // a-grave .. c-cedilla (Latin-1 code points), mapped to AccTo
+  AccFrom = #$E0#$E1#$E2#$E3#$E4#$E5#$E8#$E9#$EA#$EB#$EC#$ED#$EE#$EF#$F2#$F3#$F4#$F5#$F6#$F9#$FA#$FB#$FC#$FD#$FF#$F1#$E7;
+  AccTo   = 'aaaaaaeeeeiiiiooooouuuuyync';
+var
+  i, p : Integer;
+  c : Char;
+  LastSpace : Boolean;
+begin
+  Result := '';
+  LastSpace := True;
+  for i := 1 to Length(S) do
+  begin
+    c := AnsiLowerCase(S[i])[1];
+    p := Pos(c, AccFrom);
+    if p > 0 then
+      c := AccTo[p];
+    if CharInSet(c, ['a'..'z', '0'..'9']) then
+    begin
+      Result := Result + c;
+      LastSpace := False;
+    end
+    else if not LastSpace then
+    begin
+      Result := Result + ' ';
+      LastSpace := True;
+    end;
+  end;
+  Result := Trim(Result);
+end;
+
+
+{-----------------------------------------------------------------------------}
+
+constructor TQPSystemDetector.Create;
+begin
+  inherited;
+  SysWords := TStringList.Create;
+  SysWords.OwnsObjects := True;
+  Aliases := TStringList.Create;
+  RecEmus := TStringList.Create;
+  RecEmus.Sorted := True;
+  RecEmus.Duplicates := dupIgnore;
+  RecEmus.CaseSensitive := False;
+  LoadData;
+end;
+
+destructor TQPSystemDetector.Destroy;
+begin
+  FreeAndNil(SysWords);
+  FreeAndNil(Aliases);
+  FreeAndNil(RecEmus);
+  inherited;
+end;
+
+{-----------------------------------------------------------------------------}
+
+function TQPSystemDetector.DetectFromDir(const Dir : String) : String;
+var
+  D : String;
+begin
+  D := ExcludeTrailingPathDelimiter(Dir);
+  Result := DetectSystem(ExtractFileName(D));
+  if Result = '' then
+    Result := DetectSystem(ExtractFileName(ExcludeTrailingPathDelimiter(ExtractFilePath(D))));
+end;
+
+// Loads the QP systems, the folder name aliases and the recommended
+// EFind entries.  dats\SystemAliases.ini is created from the built-in
+// default if it is missing.
+procedure TQPSystemDetector.LoadData;
+var
+  Lst, Words, Sections : TStringList;
+  i, j : Integer;
+  AliasFile, Key : String;
+  Ini : TMemIniFile;
+  Res : TResourceStream;
+  SR : TSearchRec;
+begin
+  // systems and their words
+  if FileExists(MainFrm.Settings.Paths.SystemsFile) then
+  begin
+    Lst := TStringList.Create;
+    try
+      Lst.LoadFromFile(MainFrm.Settings.Paths.SystemsFile);
+      for i := 0 to Lst.Count-1 do
+        if Trim(Lst[i]) <> '' then
+        begin
+          Words := TStringList.Create;
+          Words.Delimiter := ' ';
+          Words.StrictDelimiter := True;
+          Words.DelimitedText := NormaliseSystemName(Lst[i]);
+          SysWords.AddObject(Trim(Lst[i]), Words);
+        end;
+    finally
+      FreeAndNil(Lst);
+    end;
+  end;
+
+  // aliases
+  AliasFile := MainFrm.Settings.Paths.CfgDir + 'SystemAliases.ini';
+  if (not FileExists(AliasFile)) and MainFrm.Settings.AllowWrite then
+  begin
+    try
+      Res := TResourceStream.Create(HInstance, 'aliases_txt', 'TEXT');
+      try
+        Res.SaveToFile(AliasFile);
+      finally
+        FreeAndNil(Res);
+      end;
+    except
+      // no built-in default: detection works without aliases
+    end;
+  end;
+  if FileExists(AliasFile) then
+  begin
+    Ini := TMemIniFile.Create(AliasFile);
+    Lst := TStringList.Create;
+    try
+      Ini.ReadSectionValues('Aliases', Lst);
+      for i := 0 to Lst.Count-1 do
+      begin
+        Key := NormaliseSystemName(Lst.Names[i]);
+        if (Key <> '') and (Trim(Lst.ValueFromIndex[i]) <> '') then
+          Aliases.Values[Key] := Trim(Lst.ValueFromIndex[i]);
+      end;
+    finally
+      FreeAndNil(Lst);
+      FreeAndNil(Ini);
+    end;
+  end;
+
+  // recommended EFind entries (Recommended=1)
+  if FindFirst(MainFrm.Settings.Paths.EFindDir + '*.ini', faAnyFile, SR) = 0 then
+  begin
+    try
+      repeat
+        Ini := TMemIniFile.Create(MainFrm.Settings.Paths.EFindDir + SR.Name);
+        Sections := TStringList.Create;
+        try
+          Ini.ReadSections(Sections);
+          for j := 0 to Sections.Count-1 do
+            if Ini.ReadBool(Sections[j], 'Recommended', False) then
+              RecEmus.Add(Sections[j]);
+        finally
+          FreeAndNil(Sections);
+          FreeAndNil(Ini);
+        end;
+      until FindNext(SR) <> 0;
+    finally
+      SysUtils.FindClose(SR);
+    end;
+  end;
+end;
+
+{-----------------------------------------------------------------------------}
+
+// System for a folder name: exact alias, then all words of a system name
+// (the system with the most words wins), then an alias the name starts with.
+function TQPSystemDetector.DetectSystem(const FolderName : String) : String;
+var
+  N, Key : String;
+  FW, SW : TStringList;
+  i, w, BestCount, BestLen, BestAlias : Integer;
+  AllFound : Boolean;
+begin
+  Result := '';
+  N := NormaliseSystemName(FolderName);
+  if N = '' then
+    Exit;
+
+  // 1. exact alias
+  i := Aliases.IndexOfName(N);
+  if i <> -1 then
+  begin
+    Result := Aliases.ValueFromIndex[i];
+    Exit;
+  end;
+
+  // 2. all words of a system name
+  FW := TStringList.Create;
+  try
+    FW.Delimiter := ' ';
+    FW.StrictDelimiter := True;
+    FW.DelimitedText := N;
+    BestCount := 0;
+    BestLen := 0;
+    for i := 0 to SysWords.Count-1 do
+    begin
+      SW := TStringList(SysWords.Objects[i]);
+      if SW.Count = 0 then
+        Continue;
+      // a folder word may also be two system words written together,
+      // e.g. "Gameboy" for "Game Boy", "Odyssey2" for "Odyssey 2"
+      AllFound := True;
+      w := 0;
+      while w < SW.Count do
+      begin
+        if FW.IndexOf(SW[w]) <> -1 then
+          Inc(w)
+        else if (w + 1 < SW.Count) and (FW.IndexOf(SW[w] + SW[w+1]) <> -1) then
+          Inc(w, 2)
+        else
+        begin
+          AllFound := False;
+          Break;
+        end;
+      end;
+      if AllFound and ((SW.Count > BestCount) or
+         ((SW.Count = BestCount) and (Length(SysWords[i]) > BestLen))) then
+      begin
+        Result := SysWords[i];
+        BestCount := SW.Count;
+        BestLen := Length(SysWords[i]);
+      end;
+    end;
+    if Result = '' then
+    begin
+      // 3. a single word of the name is an alias (e.g. "NES", "N64" in
+      //    "No-Intro Nintendo N64 (20260714)"), longest word wins
+      BestAlias := -1;
+      for w := 0 to FW.Count-1 do
+      begin
+        // words of 1-2 letters (e.g. "pc", "gb") are too vague here
+        if Length(FW[w]) < 3 then
+          Continue;
+        i := Aliases.IndexOfName(FW[w]);
+        if (i <> -1) and
+           ((BestAlias = -1) or (Length(FW[w]) > Length(Aliases.Names[BestAlias]))) then
+          BestAlias := i;
+      end;
+      if BestAlias <> -1 then
+        Result := Aliases.ValueFromIndex[BestAlias];
+    end;
+  finally
+    FreeAndNil(FW);
+  end;
+  if Result <> '' then
+    Exit;
+
+  // 4. name starts with an alias (e.g. "GoodN64 v3.27"), longest alias wins
+  BestAlias := -1;
+  for i := 0 to Aliases.Count-1 do
+  begin
+    Key := Aliases.Names[i];
+    if (Pos(Key + ' ', N) = 1) and
+       ((BestAlias = -1) or (Length(Key) > Length(Aliases.Names[BestAlias]))) then
+      BestAlias := i;
+  end;
+  if BestAlias <> -1 then
+    Result := Aliases.ValueFromIndex[BestAlias];
+end;
+
+{-----------------------------------------------------------------------------}
+
+// Emulator for a system: the recommended one if there is one, else the first.
+function TQPSystemDetector.PickEmulator(const ASystem : String) : String;
+var
+  Emus : TStringList;
+  i, j : Integer;
+begin
+  Result := '';
+  if ASystem = '' then
+    Exit;
+  Emus := TStringList.Create;
+  try
+    MainFrm.EmuList.EmusToStrings(Emus, cfEmuBySys, ASystem);
+    if Emus.Count = 0 then
+      Exit;
+    Result := Emus[0];
+    for i := 0 to Emus.Count-1 do
+      for j := 0 to RecEmus.Count-1 do
+        // emulator names can have a suffix (" 1", " Win32") added by QP
+        if SameText(Emus[i], RecEmus[j]) or
+           (Pos(AnsiLowerCase(RecEmus[j]) + ' ', AnsiLowerCase(Emus[i])) = 1) then
+        begin
+          Result := Emus[i];
+          Exit;
+        end;
+  finally
+    FreeAndNil(Emus);
+  end;
+end;
+
+
 
 end.
