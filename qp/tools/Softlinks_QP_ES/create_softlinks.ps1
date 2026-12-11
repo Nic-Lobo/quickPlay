@@ -13,7 +13,8 @@
        from the path (Good / merged sets are skipped)
     3. Link ES\ROMs\<short> -> ROM folder (systeminfo.txt is copied into the ROM folder first)
     4. Link ES\downloaded_media\<short>\<type> -> <MediaDir>\<System>\<Set>\<qp type>
-       (missing QP folders are created, miximages is not linked)
+       (types and QP folder names from media_type_mapping.csv; missing QP folders are created;
+       types with an empty QP_type or not in the file are not linked, e.g. miximages)
 
   Existing links (junction or /D symlink) are removed and created again (only the link, never the target).
   Empty ES folders are deleted, non-empty ones are renamed to <name>_old and reported.
@@ -35,6 +36,7 @@ param(
     [string]$MediaDir = '',
     [string]$List = '',
     [string]$Mapping = '',
+    [string]$MediaMapping = '',
     [switch]$Run,
     [switch]$AnalyseAll,
     [switch]$Symlink,
@@ -46,6 +48,7 @@ $ErrorActionPreference = 'Stop'
 $ScriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Definition }
 if (-not $List)    { $List    = Join-Path $ScriptDir 'systems_for_softlinks.txt' }
 if (-not $Mapping) { $Mapping = Join-Path $ScriptDir 'system_name_mapping.csv' }
+if (-not $MediaMapping) { $MediaMapping = Join-Path $ScriptDir 'media_type_mapping.csv' }
 function Read-ToolPaths([string]$Dir) {
     # [Paths] from paths.ini in the tools root folder (parent of this script's folder), else next to the script
     $r = @{}
@@ -83,19 +86,8 @@ function Log([string]$Text, [string]$Colour = 'Gray') { Write-Host $Text -Foregr
 function Save-Log { [System.IO.File]::WriteAllLines($LogFile, $Log, [System.Text.Encoding]::UTF8) }
 function Stop-Script([string]$t) { Log "`nCANCELLED: $t" 'Red'; Save-Log; Write-Host "Log: $LogFile" -ForegroundColor Cyan; exit 1 }
 
-# ES media: ES-DE type -> QP media type  (miximages deliberately not)
-$MediaTypes = [ordered]@{
-    '3dboxes'       = '3dboxes'
-    'backcovers'    = 'backs'
-    'covers'        = 'boxes'
-    'fanart'        = 'fanart'
-    'manuals'       = 'manuals'
-    'marquees'      = 'marquees'
-    'physicalmedia' = 'carts'
-    'screenshots'   = 'snaps'
-    'titlescreens'  = 'titles'
-    'videos'        = 'videos'
-}
+# ES media: ES-DE type -> QP media type, from media_type_mapping.csv (see below, after loading the basics)
+$MediaTypes = [ordered]@{}
 
 $Latin1 = [System.Text.Encoding]::GetEncoding(28591)
 $Separator = [char]0xAC   # QP field separator
@@ -106,6 +98,15 @@ Log "=== Softlinks QP <-> ES - $Mode - $(Get-Date) ===" 'Cyan'
 if (-not $QPDir)    { Stop-Script "QuickPlay folder not found - set QPDir= in tools\paths.ini" }
 if (-not $ESDir)    { Stop-Script "ES-DE folder missing - set ESDir= in tools\paths.ini" }
 if (-not $MediaDir) { Stop-Script "media folder missing - set MediaDir= in tools\paths.ini" }
+# media types: media_type_mapping.csv (ES_type;QP_type), empty QP_type = not linked
+if (-not (Test-Path -LiteralPath $MediaMapping)) { Stop-Script "media type mapping not found: $MediaMapping" }
+foreach ($z in (Import-Csv -LiteralPath $MediaMapping -Delimiter ';' -Encoding UTF8)) {
+    $es = ("" + $z.ES_type).Trim(); $qp = ("" + $z.QP_type).Trim()
+    if (-not $es -or $es.StartsWith('#') -or -not $qp) { continue }
+    if ($MediaTypes.Contains($es)) { Log "  media type '$es' is in $MediaMapping more than once - the first line is used" 'Yellow'; continue }
+    $MediaTypes[$es] = $qp
+}
+if ($MediaTypes.Count -eq 0) { Stop-Script "no media types in $MediaMapping (columns ES_type;QP_type)" }
 $DataDir = Join-Path $QPDir 'data'
 $EmuIni  = Join-Path $QPDir 'dats\emulators.ini'
 foreach ($p in $DataDir, $EmuIni, $Mapping) { if (-not (Test-Path -LiteralPath $p)) { Stop-Script "missing: $p" } }
@@ -218,6 +219,7 @@ function Set-Link([string]$link, [string]$target, $plan) {
 $MediaNames = @('snaps','titles','boxes','carts','backs','manuals','3dboxes','fanart','marquees','videos','overlays',
                 'maps','miximages','miximages3d','labels','system','cabinets','flyers','cpanel','cpanels','pcbs','adverts',
                 'extras','icons','controls','photos','playing','snaps2','titles1','more','spines')
+foreach ($t in $MediaTypes.Values) { if ($MediaNames -notcontains $t.ToLower()) { $MediaNames += $t.ToLower() } }
 function Normal([string]$t) { ($t -replace '[^A-Za-z0-9]', '').ToLower() }
 function Find-Media([string]$system, [string]$romDir) {
     $sysDir = Join-Path $MediaDir $system

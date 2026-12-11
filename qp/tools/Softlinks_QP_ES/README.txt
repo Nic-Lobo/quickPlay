@@ -22,6 +22,8 @@ CONTENTS
   systems_for_softlinks.txt    which QP folders are linked
   system_name_mapping.csv      QP system (column QP_name) -> ES short name (column ES_name);
                                systems without an ES counterpart are not in it
+  media_type_mapping.csv       ES-DE media type (column ES_type) -> QP media folder
+                               (column QP_type); empty QP_type = not linked
   check_mapping.bat            compares the mapping with dats\systems.dat and shows
                                systems that differ (e.g. after renaming); changes nothing,
                                the result is also in check_mapping.log
@@ -80,8 +82,9 @@ For each entry:
   3. ROMs:  <ES>\ROMs\<ES_name>  ->  ROM folder
      systeminfo.txt is copied into the ROM folder first.
   4. Media: <ES>\ES-DE\downloaded_media\<ES_name>\<type> -> QP folder
+     The types come from media_type_mapping.csv (ES_type;QP_type):
 
-       ES-DE           QP
+       ES_type         QP_type
        3dboxes         3dboxes
        backcovers      backs
        covers          boxes
@@ -92,8 +95,11 @@ For each entry:
        screenshots     snaps
        titlescreens    titles
        videos          videos
-       miximages       (not linked)
+       miximages       (empty = not linked)
 
+     To link another type or use another QP folder name, change or
+     add a line there. Types that are not in the file, or have an empty
+     QP_type, are not linked. Lines starting with # are ignored.
      Missing QP folders are created.
 
   Choice of the media folder below <MediaDir>\<System>\ :
