@@ -107,8 +107,8 @@ begin
   _SearchType := jstExactMatch;
   _TabType := jtabImages;
 
-  _ThumbOpt.Width := 120;
-  _ThumbOpt.Height := 120;
+  _ThumbOpt.Width := 300;
+  _ThumbOpt.Height := 300;
   _ThumbOpt.HorizontalGap := 4;
   _ThumbOpt.VerticalGap := 4;
   _ThumbOpt.ShowCaption := True;

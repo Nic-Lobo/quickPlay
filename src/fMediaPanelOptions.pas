@@ -320,8 +320,8 @@ begin
       pgTabOptions.ActivePageIndex := 0;
 
       //set the options values
-      TxtThumbHeight.Value := 120;
-      TxtThumbWidth.Value := 120;
+      TxtThumbHeight.Value := 300;
+      TxtThumbWidth.Value := 300;
       TxtThumbHorzGap.Value := 4;
       TxtThumbVertGap.Value := 4;
       RadThumbBottom.Checked := True;
