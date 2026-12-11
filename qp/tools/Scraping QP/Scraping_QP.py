@@ -252,7 +252,7 @@ def lies_zuordnung():
             e = (z.get("ES_name") or "").strip()
             if not e:
                 continue
-            neu = (z.get("QP_neu") or "").strip()
+            neu = (z.get("QP_name") or z.get("QP_neu") or "").strip()   # QP_neu: older column name
             alt = (z.get("QP_alt") or "").strip()
             if neu:
                 es[neu] = e

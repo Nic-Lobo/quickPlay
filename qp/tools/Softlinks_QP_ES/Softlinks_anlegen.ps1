@@ -135,7 +135,8 @@ foreach ($z in [System.IO.File]::ReadAllLines($EmuIni, $Latin1)) {
 # QP-System -> ES-Kurzname
 $SysES = @{}
 foreach ($z in (Import-Csv -LiteralPath $Zuordnung -Delimiter ';' -Encoding UTF8)) {
-    $n = ("" + $z.QP_neu).Trim(); $e = ("" + $z.ES_name).Trim()
+    $n = ("" + $z.QP_name).Trim(); $e = ("" + $z.ES_name).Trim()
+    if (-not $n) { $n = ("" + $z.QP_neu).Trim() }   # older column name
     if ($n -and $e) { $SysES[$n] = $e }
 }
 

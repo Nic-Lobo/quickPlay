@@ -17,7 +17,8 @@ INHALT
   Softlinks_ANALYSE.bat        Uebersicht aller ROMData.dat -> Softlinks_Analyse.csv
   softlinks_tool.bat           als QuickPlay-Tool: nur die gewaehlte Liste, mit Rueckfrage
   Systeme_fuer_Softlinks.txt   welche QP-Ordner verlinkt werden
-  Systemnamen_Zuordnung.csv    QP-System -> ES-Kurzname (Spalte ES_name)
+  Systemnamen_Zuordnung.csv    QP-System (Spalte QP_name) -> ES-Kurzname (Spalte ES_name);
+                               Systeme ohne ES-Pendant stehen nicht drin
   Liesmich.txt                 diese Datei
 Logs (Softlinks_*.log) und Softlinks_angelegt_*.csv entstehen im selben Ordner.
 

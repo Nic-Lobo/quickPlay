@@ -41,7 +41,7 @@ WAS IM ARBEITSORDNER LIEGT  (Name = letzter Teil des Listeneintrags)
 
 WIE DER SYSTEMNAME ERMITTELT WIRD
   Erste Spielzeile der ROMData.dat -> Emulator -> emulators.ini (system=) -> Systemnamen_Zuordnung.csv
-  (QP_neu, ersatzweise QP_alt) -> ES-Kurzname (z.B. cdimono1) -> ScreenScraper_IDs.csv (SS-ID).
+  (Spalte QP_name) -> ES-Kurzname (z.B. cdimono1) -> ScreenScraper_IDs.csv (SS-ID).
 
 HISTORY-ORDNER (QP\history\...)
   1. Gleicher Name wie "<Set> <QP-Systemname>", der Listeneintrag, dessen letzter Teil, der QP-Systemname

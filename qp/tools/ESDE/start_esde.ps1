@@ -54,7 +54,9 @@ $MapFile = @(
 ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if ($System -and $MapFile) {
     foreach ($row in (Import-Csv -LiteralPath $MapFile -Delimiter ';' -Encoding UTF8)) {
-        if ((("" + $row.QP_neu).Trim() -ieq $System.Trim()) -or (("" + $row.QP_alt).Trim() -ieq $System.Trim())) {
+        # QP_name; QP_neu / QP_alt: column names of older versions of the file
+        if ((("" + $row.QP_name).Trim() -ieq $System.Trim()) -or (("" + $row.QP_neu).Trim() -ieq $System.Trim()) -or
+            (("" + $row.QP_alt).Trim() -ieq $System.Trim())) {
             $ESName = ("" + $row.ES_name).Trim()
             if ($ESName) { break }
         }
