@@ -15,11 +15,12 @@ type
   TMPPathEntry = record
     Sys : Integer;      //index of the system
     Tab : Integer;      //index of the tab in the system (-1 = system image)
-    Kind : Integer;     //0 = media path, 1 = video path, 2 = system image
+    Kind : Integer;     //0 = media path, 1 = video path, 2 = system image, 3 = empty tab
     Line : Integer;     //line in the tab's path list
     Path : String;
     NewPath : String;   //result of 'Find/Replace' ('' = no change)
     Missing : Boolean;
+    Empty : Boolean;    //an enabled image/thumbnail tab without media paths
   end;
 
   TFrmMediaPanelOptions = class(TJWinFontForm)
@@ -165,7 +166,7 @@ type
     ChkIconManual, ChkIconVideo : TCheckBox;
     TxtIconDelay : TSpinEdit;
     EdtOvFilter, EdtOvFind, EdtOvReplace : TEdit;
-    ChkOvMissing, ChkOvEnabled, ChkOvIgnoreCase : TCheckBox;
+    ChkOvMissing, ChkOvEnabled, ChkOvIgnoreCase, ChkOvEmpty : TCheckBox;
     LblOvCount : TLabel;
     LvPaths : TListView;
     BtnCopyTabs, BtnCopyFrom : TButton;
@@ -211,7 +212,8 @@ type
     function PopulateFolderOf(const TabName : String) : String;
     procedure ShowCopyDialog(CopyFrom : Boolean);
     function CopyTabsBetween(Src, Dst : TJMediaSystem; const OnlyTab : String;
-      SwapNames, SettingsOnly : Boolean) : Integer;
+      SwapNames, SettingsOnly, SkipMissing : Boolean) : Integer;
+    procedure OvDisableEmptyClick(Sender: TObject);
     procedure CopyDlgAllClick(Sender: TObject);
     procedure CopyDlgNoneClick(Sender: TObject);
     procedure CopyDlgSettingsOnlyClick(Sender: TObject);
@@ -1115,7 +1117,7 @@ begin
 end;
 
 const
-  KindNames : array[0..2] of String = ('Media', 'Video', 'System image');
+  KindNames : array[0..3] of String = ('Media', 'Video', 'System image', 'Empty tab');
 
 {-----------------------------------------------------------------------------}
 
@@ -1319,6 +1321,9 @@ begin
   EdtOvFilter.OnChange := OvRefreshClick;
   ChkOvMissing := MakeCheck(Row, 'Only missing paths', OvRefreshClick);
   ChkOvEnabled := MakeCheck(Row, 'Only enabled tabs', OvRefreshClick);
+  ChkOvEmpty := MakeCheck(Row, 'Only empty tabs', OvRefreshClick);
+  ChkOvEmpty.Hint := 'Enabled image/thumbnail tabs without media paths';
+  ChkOvEmpty.ShowHint := True;
   MakeButton(Row, 'Refresh', OvRefreshClick);
 
   Row := MakeRow(TabOverview);
@@ -1333,13 +1338,14 @@ begin
   MakeButton(Row, 'Preview', OvPreviewClick);
   MakeButton(Row, 'Replace', OvReplaceClick);
   MakeButton(Row, 'Remove missing paths in list', OvRemoveMissingClick);
+  MakeButton(Row, 'Disable empty tabs in list', OvDisableEmptyClick);
   MakeButton(Row, 'Export CSV...', OvExportClick);
 
   Row := MakeRow(TabOverview);
   Row.Height := 26;
   LblOvCount := MakeLabel(Row, '');
   LblOvCount.Font.Style := [fsBold];
-  Lbl := MakeLabel(Row, '   Red = does not exist.  Double-click opens the entry in Path Configuration.');
+  Lbl := MakeLabel(Row, '   Red = does not exist, blue = empty tab.  Double-click opens the entry in Path Configuration.');
   Lbl.Font.Color := clGrayText;
 
   LvPaths := TListView.Create(Self);
@@ -1689,10 +1695,55 @@ end;
 
 procedure TFrmMediaPanelOptions.FillOverview(MatchesOnly : Boolean);
 var
-  s, t, l, MissingCount : Integer;
+  s, t, l, MissingCount, EmptyCount : Integer;
   Sys : TJMediaSystem;
   aTab : TJMediaTab;
   Flt : String;
+
+  //'Only missing paths' / 'Only empty tabs': with both, both are shown
+  function Wanted(IsMissing, IsEmpty : Boolean) : Boolean;
+  begin
+    if not ChkOvMissing.Checked and not ChkOvEmpty.Checked then
+      Result := True
+    else
+      Result := (ChkOvMissing.Checked and IsMissing) or (ChkOvEmpty.Checked and IsEmpty);
+  end;
+
+  //an enabled image/thumbnail tab without media paths
+  procedure AddEmptyEntry(aSys, aTabIdx : Integer);
+  var
+    E : TMPPathEntry;
+    TabName : String;
+    Item : TListItem;
+  begin
+    if MatchesOnly or not Wanted(False, True) then
+      Exit;
+    TabName := MS.Systems[aSys].Tabs[aTabIdx].Caption;
+    if (Flt <> '') and
+       (Pos(Flt, UpperCase(MS.Systems[aSys].Caption + #9 + TabName)) = 0) then
+      Exit;
+
+    E.Sys := aSys;
+    E.Tab := aTabIdx;
+    E.Kind := 3;
+    E.Line := -1;
+    E.Path := '';
+    E.NewPath := '';
+    E.Missing := False;
+    E.Empty := True;
+    SetLength(_Entries, Length(_Entries) + 1);
+    _Entries[High(_Entries)] := E;
+    Inc(EmptyCount);
+
+    Item := LvPaths.Items.Add;
+    Item.Caption := MS.Systems[aSys].Caption;
+    Item.SubItems.Add(TabName);
+    Item.SubItems.Add(KindNames[3]);
+    Item.SubItems.Add('(no paths)');
+    Item.SubItems.Add('');
+    Item.SubItems.Add('empty');
+    Item.Data := Pointer(NativeInt(High(_Entries)));
+  end;
 
   procedure AddEntry(aSys, aTabIdx, aKind, aLine : Integer; const aPath : String; TabOn : Boolean);
   var
@@ -1703,7 +1754,8 @@ var
     if Trim(aPath) = '' then
       Exit;
     E.Missing := PathMissing(aPath);
-    if ChkOvMissing.Checked and not E.Missing then
+    E.Empty := False;
+    if not Wanted(E.Missing, False) then
       Exit;
     if ChkOvEnabled.Checked and not TabOn then
       Exit;
@@ -1758,6 +1810,7 @@ begin
 
   Flt := UpperCase(Trim(EdtOvFilter.Text));
   MissingCount := 0;
+  EmptyCount := 0;
   SetLength(_Entries, 0);
 
   Screen.Cursor := crHourGlass;
@@ -1775,6 +1828,9 @@ begin
           AddEntry(s, t, 0, l, aTab.Paths[l], aTab.Enabled);
         for l := 0 to aTab.VideoPaths.Count-1 do
           AddEntry(s, t, 1, l, aTab.VideoPaths[l], aTab.Enabled);
+        if aTab.Enabled and (aTab.TabType in [jtabImages, jtabThumbnail]) and
+           (aTab.Paths.Count = 0) then
+          AddEmptyEntry(s, t);
       end;
     end;
   finally
@@ -1782,7 +1838,8 @@ begin
     Screen.Cursor := crDefault;
   end;
 
-  LblOvCount.Caption := Format('%d entries, %d missing', [Length(_Entries), MissingCount]);
+  LblOvCount.Caption := Format('%d entries, %d missing, %d empty tabs',
+                               [Length(_Entries), MissingCount, EmptyCount]);
 end;
 
 procedure TFrmMediaPanelOptions.OvRefreshClick(Sender: TObject);
@@ -1870,7 +1927,7 @@ begin
   for i := High(_Entries) downto 0 do
   begin
     E := _Entries[i];
-    if not E.Missing then
+    if not E.Missing or not (E.Kind in [0, 1]) then
       Continue;
     case E.Kind of
       0: MS.Systems[E.Sys].Tabs[E.Tab].Paths.Delete(E.Line);
@@ -1881,6 +1938,38 @@ begin
   RefreshSystemStatus();
   FillOverview(False);
   ShowMessage(Format('%d paths removed.  Press OK in this window to save.', [Count]));
+end;
+
+// disables the empty tabs shown in the list (enabled image/thumbnail tabs
+// without media paths)
+procedure TFrmMediaPanelOptions.OvDisableEmptyClick(Sender: TObject);
+var
+  i, Count : Integer;
+begin
+  FillOverview(False);
+  Count := 0;
+  for i := 0 to High(_Entries) do
+    if _Entries[i].Empty then
+      Inc(Count);
+
+  if Count = 0 then
+  begin
+    ShowMessage('There are no empty tabs in the list.');
+    Exit;
+  end;
+
+  if MessageDlg(Format('Disable the %d empty tabs shown?'#13#10 +
+       '(Their settings stay, they are just not shown in the media panel.)', [Count]),
+       mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    Exit;
+
+  for i := 0 to High(_Entries) do
+    if _Entries[i].Empty then
+      MS.Systems[_Entries[i].Sys].Tabs[_Entries[i].Tab].Enabled := False;
+
+  RefreshSystemStatus();
+  FillOverview(False);
+  ShowMessage(Format('%d tabs disabled.  Press OK in this window to save.', [Count]));
 end;
 
 procedure TFrmMediaPanelOptions.OvExportClick(Sender: TObject);
@@ -1920,8 +2009,13 @@ var
   i : Integer;
 begin
   i := Integer(NativeInt(Item.Data));
-  if (i >= 0) and (i <= High(_Entries)) and _Entries[i].Missing then
-    Sender.Canvas.Font.Color := clRed;
+  if (i >= 0) and (i <= High(_Entries)) then
+  begin
+    if _Entries[i].Missing then
+      Sender.Canvas.Font.Color := clRed
+    else if _Entries[i].Empty then
+      Sender.Canvas.Font.Color := clBlue;
+  end;
   DefaultDraw := True;
 end;
 
@@ -2344,9 +2438,26 @@ end;
 // otherwise all tabs, and Dst gets the same tab order). Missing tabs are created.
 // Result: number of copied tabs.
 function TFrmMediaPanelOptions.CopyTabsBetween(Src, Dst : TJMediaSystem;
-  const OnlyTab : String; SwapNames, SettingsOnly : Boolean) : Integer;
+  const OnlyTab : String; SwapNames, SettingsOnly, SkipMissing : Boolean) : Integer;
 var
-  k, Idx : Integer;
+  k, Idx, n : Integer;
+  SrcTab, DstTab : TJMediaTab;
+  AnyNew : Boolean;
+
+  function IsImageTab(aTab : TJMediaTab) : Boolean;
+  begin
+    Result := aTab.TabType in [jtabImages, jtabThumbnail];
+  end;
+
+  //the path as it would be in the target system
+  function TargetPath(const aPath : String) : String;
+  begin
+    if SwapNames then
+      Result := SwapSystemInPath(aPath, Src.Caption, Dst.Caption)
+    else
+      Result := aPath;
+  end;
+
 begin
   Result := 0;
   if (Src = nil) or (Dst = nil) or (Src = Dst) then
@@ -2356,13 +2467,59 @@ begin
   begin
     if (OnlyTab <> '') and (Src.Tabs[k].Caption <> OnlyTab) then
       Continue;
-    Idx := Dst.IndexOf(Src.Tabs[k].Caption);
+    SrcTab := Src.Tabs[k];
+    Idx := Dst.IndexOf(SrcTab.Caption);
+
+    //'Skip missing folders': a tab whose paths would all be missing in the
+    //target doesn't replace a tab the target already has
+    if SkipMissing and not SettingsOnly and (Idx <> -1) and IsImageTab(SrcTab) and
+       (SrcTab.Paths.Count > 0) then
+    begin
+      AnyNew := False;
+      for n := 0 to SrcTab.Paths.Count-1 do
+        if not PathMissing(TargetPath(SrcTab.Paths[n])) then
+        begin
+          AnyNew := True;
+          Break;
+        end;
+      if not AnyNew then
+        Continue;
+    end;
+
     if Idx = -1 then
       Idx := Dst.AddNewTab;
+    DstTab := Dst.Tabs[Idx];
     if SettingsOnly then
-      CopyTabSettings(Src.Tabs[k], Dst.Tabs[Idx])
+      CopyTabSettings(SrcTab, DstTab)
     else
-      CopyTab(Src.Tabs[k], Dst.Tabs[Idx], SwapNames, Src.Caption, Dst.Caption);
+      CopyTab(SrcTab, DstTab, SwapNames, Src.Caption, Dst.Caption);
+
+    if SkipMissing then
+    begin
+      //no paths that don't exist ...
+      if not SettingsOnly then
+      begin
+        for n := DstTab.Paths.Count-1 downto 0 do
+          if PathMissing(DstTab.Paths[n]) then
+            DstTab.Paths.Delete(n);
+        for n := DstTab.VideoPaths.Count-1 downto 0 do
+          if PathMissing(DstTab.VideoPaths[n]) then
+            DstTab.VideoPaths.Delete(n);
+      end;
+      //... and no enabled tab without an existing path
+      if DstTab.Enabled and IsImageTab(DstTab) then
+      begin
+        AnyNew := False;
+        for n := 0 to DstTab.Paths.Count-1 do
+          if not PathMissing(DstTab.Paths[n]) then
+          begin
+            AnyNew := True;
+            Break;
+          end;
+        if not AnyNew then
+          DstTab.Enabled := False;
+      end;
+    end;
     Inc(Result);
   end;
 
@@ -2393,7 +2550,7 @@ var
   Dlg : TForm;
   PanTop, PanBtn : TPanel;
   RadOne, RadAll : TRadioButton;
-  ChkSwap, ChkSettings : TCheckBox;
+  ChkSwap, ChkSettings, ChkSkip : TCheckBox;
   Lbl : TLabel;
   Btn : TButton;
   LstFrom : TListBox;
@@ -2433,12 +2590,12 @@ begin
     Dlg.Position := poOwnerFormCenter;
     Dlg.Font.Assign(Font);
     Dlg.ClientWidth := 620;
-    Dlg.ClientHeight := 620;
+    Dlg.ClientHeight := 650;
 
     PanTop := TPanel.Create(Dlg);
     PanTop.Parent := Dlg;
     PanTop.BevelOuter := bvNone;
-    PanTop.Height := 172;
+    PanTop.Height := 202;
     PanTop.Align := alTop;
 
     RadOne := TRadioButton.Create(Dlg);
@@ -2483,9 +2640,19 @@ begin
     ChkSettings.OnClick := CopyDlgSettingsOnlyClick;
     CopyDlgSettingsOnlyClick(ChkSettings); //unchecks and disables 'Replace ...'
 
+    ChkSkip := TCheckBox.Create(Dlg);
+    ChkSkip.Parent := PanTop;
+    ChkSkip.SetBounds(12, 132, 590, 24);
+    ChkSkip.Caption := 'Skip missing folders and don''t enable empty tabs';
+    ChkSkip.Hint := 'Paths that don''t exist in the target system are not copied, and a tab' + #13#10 +
+                    'without an existing path stays disabled. A tab whose paths would all be' + #13#10 +
+                    'missing doesn''t replace the tab the target system already has.';
+    ChkSkip.ShowHint := True;
+    ChkSkip.Checked := True;
+
     Lbl := TLabel.Create(Dlg);
     Lbl.Parent := PanTop;
-    Lbl.SetBounds(12, 140, 590, 22);
+    Lbl.SetBounds(12, 170, 590, 22);
     if CopyFrom then
       Lbl.Caption := 'Copy from this system (tabs with the same name are overwritten):'
     else
@@ -2573,7 +2740,8 @@ begin
         ShowMessage(Other.Caption + ' has no tab "' + OnlyTab + '", nothing was copied.');
         Exit;
       end;
-      CopiedTabs := CopyTabsBetween(Other, Cur, OnlyTab, ChkSwap.Checked, ChkSettings.Checked);
+      CopiedTabs := CopyTabsBetween(Other, Cur, OnlyTab, ChkSwap.Checked, ChkSettings.Checked,
+                                    ChkSkip.Checked);
       if CopiedTabs > 0 then
         CopiedSys := 1;
     end
@@ -2583,7 +2751,8 @@ begin
         if not _CopyList.Checked[i] then
           Continue;
         Other := MS.Systems[Integer(NativeInt(Pointer(_CopyList.Items.Objects[i])))];
-        Inc(CopiedTabs, CopyTabsBetween(Cur, Other, OnlyTab, ChkSwap.Checked, ChkSettings.Checked));
+        Inc(CopiedTabs, CopyTabsBetween(Cur, Other, OnlyTab, ChkSwap.Checked, ChkSettings.Checked,
+                                        ChkSkip.Checked));
         Inc(CopiedSys);
       end;
   finally
