@@ -112,6 +112,7 @@ type
     PopupNode : PVirtualNode;
     MnuScan : TPopupMenu;
     ChkSkipEmpty : TCheckBox;       // created at runtime
+    ChkSysName : TCheckBox;         // created at runtime
     FAllExts : String;              // cache for AllKnownFileExts
     function  DirHasRomFiles(const Dir, ASystem : String) : Boolean;
     procedure ChkSkipEmptyClick(Sender: TObject);
@@ -261,6 +262,20 @@ begin
   ChkSkipEmpty.Checked := True;
   ChkSkipEmpty.OnClick := ChkSkipEmptyClick;
 
+  // "Name folders after their system": "No-Intro Atari 2600 (20240210)"
+  // becomes "Atari 2600" in QuickPlay
+  ChkSysName := TCheckBox.Create(Self);
+  ChkSysName.Parent := Self;
+  ChkSysName.Left := ChkSkipEmpty.Left;
+  ChkSysName.Top := ChkSetChild.Top;
+  ChkSysName.Width := ChkSkipEmpty.Width;
+  ChkSysName.Caption := 'Name folders after their system';
+  ChkSysName.Hint := 'A folder whose name contains a system is named after the system in'
+    + ' QuickPlay, e.g. "No-Intro Atari 2600 (20240210)" becomes "Atari 2600".';
+  ChkSysName.ShowHint := True;
+  ChkSysName.Checked := False;
+  ChkSysName.OnClick := ChkSkipEmptyClick;   // also rebuilds the tree
+
   // clicks are handled in VTscanMouseUp (edit the clicked cell, popup menu)
   VTscan.OnFocusChanged := nil;
   VTscan.OnMouseUp := VTscanMouseUp;
@@ -306,6 +321,9 @@ end;
 {-----------------------------------------------------------------------------}
 
 procedure TRecursiveFrm.DetectForDir(ScanDir, ParentDir : TQPScanDir);
+var
+  OwnSys : String;
+  i : Integer;
 begin
   if ScanDir = nil then
     Exit;
@@ -313,9 +331,21 @@ begin
     ScanDir.System := DetectSystem(ExtractFileName(ExcludeTrailingPathDelimiter(ScanDir.Path)))
   else
   begin
-    ScanDir.System := DetectSystem(ScanDir.OrgName);
+    OwnSys := DetectSystem(ScanDir.OrgName);
+    ScanDir.System := OwnSys;
     if ScanDir.System = '' then
       ScanDir.System := ParentDir.System;   // includes the name of the parent folder
+
+    // "Name folders after their system": only folders whose own name
+    // contains the system (not the ones that inherit it from the parent)
+    if (OwnSys <> '') and (ChkSysName <> nil) and ChkSysName.Checked then
+    begin
+      ScanDir.Name := OwnSys;
+      // no characters that are not allowed in folder names ("Commodore Plus/4")
+      for i := 1 to Length(ScanDir.FName) do
+        if CharInSet(ScanDir.FName[i], ['\', '/', ':', '*', '?', '"', '<', '>', '|']) then
+          ScanDir.FName[i] := '-';
+    end;
   end;
   ScanDir.Emulator := PickEmulator(ScanDir.System);
 end;
