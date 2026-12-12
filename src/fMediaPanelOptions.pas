@@ -139,6 +139,7 @@ type
     _ms : TJMediaSearch;
     _SelectedSystem : Integer;
     _SelectedTab : Integer;
+    _SelectedTabObj : TJMediaTab; //the tab shown; _SelectedTab follows it (tabs can be moved)
     _InfoTabNames : TStringList; //tab name for each entry of CmbInfoTab ('' = none)
     procedure SetEnabledTabs();
     procedure LoadSystemConfig();
@@ -192,6 +193,7 @@ type
     procedure PathListDrawItem(Control: TWinControl; Index: Integer; Rect: TRect; State: TOwnerDrawState);
     procedure PathListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure PathListDblClick(Sender: TObject);
+    procedure SyncSelectedTab();
     procedure FitPathListHeight(LB : TListBox);
     procedure TxtSysImageChange(Sender: TObject);
     procedure VTSystemsPaintText(Sender: TBaseVirtualTree; const TargetCanvas: TCanvas;
@@ -290,6 +292,24 @@ end;
 
 {-----------------------------------------------------------------------------}
 
+// the tabs of a system can be moved (enabling a tab, Copy from, ...), so
+// _SelectedTab is looked up again from the tab object before it's used.
+procedure TFrmMediaPanelOptions.SyncSelectedTab();
+var
+  i : Integer;
+begin
+  if (_SelectedTabObj = nil) or (MS = nil) or
+     (_SelectedSystem < 0) or (_SelectedSystem >= MS.SystemCount) then
+    Exit;
+  _SelectedTab := -1;
+  for i := 0 to MS.Systems[_SelectedSystem].TabCount-1 do
+    if MS.Systems[_SelectedSystem].Tabs[i] = _SelectedTabObj then
+    begin
+      _SelectedTab := i;
+      Break;
+    end;
+end;
+
 procedure TFrmMediaPanelOptions.LoadTabConfig(Tab : PTabRec);
 var
   MediaTab : TJMediaTab;
@@ -301,6 +321,7 @@ begin
     //Not found, no configuration present.  Create config and set defaults.
     _SelectedTab := MS.Systems[_SelectedSystem].AddNewTab;
     MediaTab := MS.Systems[_SelectedSystem].Tabs[_SelectedTab];
+    _SelectedTabObj := MediaTab;
     MediaTab.Caption := Tab.Name;
 
     if Tab.DefaultType = jTabSystem then
@@ -346,6 +367,7 @@ begin
   begin
     //Tab found, load configuration.
     MediaTab := MS.Systems[_SelectedSystem].Tabs[_SelectedTab];
+    _SelectedTabObj := MediaTab;
 
     if MediaTab.Tabtype = jTabSystem then
     begin
@@ -400,6 +422,9 @@ var
   ThumbOpt : TJTabThumbNailOpt;
   ImageOpt : TJTabImagesOpt;
 begin
+  SyncSelectedTab();
+  if (_SelectedTab < 0) or (_SelectedTab >= MS.Systems[_SelectedSystem].TabCount) then
+    Exit;
   MediaTab := MS.Systems[_SelectedSystem].Tabs[_SelectedTab];
 
   MediaTab.TabType := TJTabType(CmbTabType.ItemIndex);
@@ -845,6 +870,7 @@ begin
   FontDlg := TFontDialog.Create(Self);
   try
 
+    SyncSelectedTab();
     if (_SelectedSystem > -1) and (_SelectedTab > -1) then
       FontDlg.Font.Assign(MS.Systems[_SelectedSystem].Tabs[_SelectedTab].TextOpt);
 
@@ -1036,62 +1062,48 @@ procedure TFrmMediaPanelOptions.VTTabsCompareNodes(Sender: TBaseVirtualTree;
 var
   tab1, tab2 : PTabRec;
   pos1, pos2 : Integer;
-  jTab1, jTab2 : TJMediaTab;
-begin
+  On1, On2 : Boolean;
 
-// 0 = equal, -1 = node1 before node2, 1 = node1 after node2
-
-  if (Node1 <> nil) and (Node2 <> nil) then
+  //position in the tab list (DefaultTabs.dat)
+  function DefIndex(const aName : String) : Integer;
+  var
+    n : Integer;
   begin
-
-    tab1 := Sender.GetNodeData(Node1);
-    Tab2 := Sender.GetNodeData(Node2);
-    Pos1 := MS.Systems[_SelectedSystem].IndexOf(Tab1^.Name);
-    Pos2 := MS.Systems[_SelectedSystem].IndexOf(Tab2^.Name);
-
-    if (Pos1 = -1) and (Pos2 = -1) then
-    begin
-      //if they are both -1 then ignore this..
-      Result := 0
-    end
-
-    else if (Pos1 = -1) or (Pos2 = -1) then
-    begin
-      //one is set to -1 figure out which!
-      if Pos1 = -1 then
-        Result := 1
-      else
-        Result := -1;
-    end
-
-    else
-    begin
-      //ok if we are this far then both tabs are in the system.  perform checks.
-      jtab1 := MS.Systems[_SelectedSystem].Tabs[Pos1];
-      jtab2 := MS.Systems[_SelectedSystem].Tabs[Pos2];
-
-      if ((jtab1.Enabled = False) and (jtab2.Enabled = False)) then
+    Result := MaxInt;
+    for n := 0 to MS.TabCount-1 do
+      if MS.Tabs[n].Name = aName then
       begin
-        //neither is active, so we can ignore them.
-        Result := 0
-      end
-      else if ((jTab1.Enabled) and (jtab2.Enabled)) then
-      begin
-        //both are enabled, compare by index.
-        Result := Pos1 - Pos2;
-      end
-      else
-      begin
-        //one is enabled one isnt.. find out which
-        if jtab1.Enabled then
-          Result := -1
-        else
-          Result := 1;
+        Result := n;
+        Exit;
       end;
-    end;
+  end;
 
-  end;      
+begin
+  // 0 = equal, <0 = node1 before node2, >0 = node1 after node2
+  // enabled tabs first, in the order of the system; then all others in the
+  // order of the tab list. (Before, disabled tabs that were set up for the
+  // system came before the others, e.g. Game History at the top.)
+  Result := 0;
+  if (Node1 = nil) or (Node2 = nil) then
+    Exit;
 
+  tab1 := Sender.GetNodeData(Node1);
+  tab2 := Sender.GetNodeData(Node2);
+  pos1 := MS.Systems[_SelectedSystem].IndexOf(tab1^.Name);
+  pos2 := MS.Systems[_SelectedSystem].IndexOf(tab2^.Name);
+  On1 := (pos1 <> -1) and MS.Systems[_SelectedSystem].Tabs[pos1].Enabled;
+  On2 := (pos2 <> -1) and MS.Systems[_SelectedSystem].Tabs[pos2].Enabled;
+
+  if On1 and On2 then
+    Result := pos1 - pos2
+  else if On1 then
+    Result := -1
+  else if On2 then
+    Result := 1
+  else if DefIndex(tab1^.Name) < DefIndex(tab2^.Name) then
+    Result := -1
+  else if DefIndex(tab1^.Name) > DefIndex(tab2^.Name) then
+    Result := 1;
 end;
 
 {-----------------------------------------------------------------------------}
@@ -1453,6 +1465,7 @@ begin
 
   if pgConfig.ActivePage = TabTabConfig then
   begin
+    SyncSelectedTab();
     if (_SelectedTab >= 0) and (_SelectedTab < MS.Systems[_SelectedSystem].TabCount) then
       SaveTabConfig();
   end
