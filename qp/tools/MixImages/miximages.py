@@ -3,10 +3,11 @@
 Creates a uniform 1280x960 game view from images with the same name
 in snaps/, boxes/ and carts/.
 
-Version: 2026-12-09-layout3
+Version: 2026-12-12-cart-rotate
 
 Landscape boxes are rotated 90° counter-clockwise when the view is made
-(the original file in boxes/ stays unchanged).
+(the original file in boxes/ stays unchanged). With CART_ROTATE = True
+the same is done for landscape cartridges.
 
 With BOX_TYPE = "cd" CD covers are not rotated; spines scanned along on the
 left/right are detected and cut off automatically. Portrait CD covers
@@ -58,6 +59,12 @@ KEEP_ASPECT_RATIO = False
 #            wider box area, the cartridge/disc moves to the right
 #            Portrait (e.g. US covers): regular layout as for "cart"
 BOX_TYPE = "cart"
+
+# Rotate cartridges?
+#   True  = landscape cartridge images are rotated 90° counter-clockwise
+#           (like the boxes; the original file in carts/ stays unchanged)
+#   False = cartridges are used as they are
+CART_ROTATE = False
 
 CANVAS_SIZE = (1280, 960)
 BACKGROUND = (0, 0, 0, 0)
@@ -369,8 +376,14 @@ def create_view(name: str,
         paste_with_shadow(canvas, box, box_area, align_bottom=True)
         used.append(label)
     if cart_path is not None:
-        paste_with_shadow(canvas, load_image(cart_path), cart_area, align_bottom=True)
-        used.append("cart")
+        cart = load_image(cart_path)
+        cart_label = "cart"
+        if CART_ROTATE and cart.width > cart.height:
+            # rotate landscape cartridges 90° counter-clockwise (only in memory)
+            cart = cart.rotate(90, expand=True)
+            cart_label = "cart, rotated"
+        paste_with_shadow(canvas, cart, cart_area, align_bottom=True)
+        used.append(cart_label)
 
     output_path = output_folder / f"{snap_path.stem}.png"
     canvas.save(output_path, "PNG")  # overwrites an existing file
@@ -383,7 +396,7 @@ def create_view(name: str,
 
 def main() -> int:
     print("=" * 50)
-    print("  miximages.py  -  version 2026-12-09-layout3")
+    print("  miximages.py  -  version 2026-12-12-cart-rotate")
     print("=" * 50)
     print()
 
