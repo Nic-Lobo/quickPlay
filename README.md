@@ -10,18 +10,23 @@ media and convenience features.
 
 - **Builds with current Delphi:** Unicode fixes, current VirtualTreeView, ZIP via
   System.Zip, updated RAR/7z/ACE interfaces
-- **Game videos in image tabs:** a video plays in place of the screenshot;
-  F3 switches videos on/off, F4 shows a random game when idle
-- **Media panel:** game info text below image tabs, corner icons for manuals, videos
-  and ES-DE, transparent PNGs, resizable layout
-- **Media panel options as an editor:** edit media paths, copy settings between
-  systems, "Populate" button
-- **Core File Editor:** rename systems, game types and languages without breaking
-  references
-- **Tools sidebar:** start tools with the selected game as context (variables such as
-  %SYSTEM%), own order, hotkeys F11/F12
+- **Media panel:** a video plays in place of the screenshot;
+  F3 switches videos on/off, F4 shows a random game when idle; 
+  game info text below image tabs (Space), corner icons for manuals,
+  videos and ES-DE, transparent PNGs.
+- **Enhanced Media panel Options:** copy settings between systems, "Populate" fills and enables the tabs that have
+   images, "Path Overview" as search and replace Tool for MediaPanelCfg.ini. Fix missing paths and empty tabs and recognize them by color. 
+- **ES-DE integration:** system names as in ES-DE, scripts to link QuickPlay and ES-DE roms and media folders
+- **Tools tab improvements:** start tools with the selected game as context
+  (variables such as %SYSTEM%), own order with separators, hotkeys;
+- **Bundled tools:** web search for the selected game, missing media check, create miximages, parse ES datfile,
+  bulk import and setting of system images, show current media directory, start ES-DE with current system, 
+- **Multi-Directory Scan reworked:** system detection when scanning roms, skip empty parent folders, auto rename folders after System
+- **Emulator Finder:** all current Retroarch cores are integrated, option to choose recommended emulators
+- **MAME Options:** Mame arcade only" option
+- **Core File Editor:** rename systems, including fixing dependecies 
 - **Game controller support** (XInput)
-- Modern folder picker, column order kept on restart, many fixes
+- **Not mentioned:** many, many small fixes and details
 
 ## Download
 
