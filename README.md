@@ -15,7 +15,7 @@ media and convenience features.
   game info text below image tabs (Space), corner icons for manuals,
   videos and ES-DE, transparent PNGs.
 - **Enhanced Media panel Options:** copy settings between systems, "Populate" fills and enables the tabs that have
-   images, "Path Overview" as search and replace Tool for MediaPanelCfg.ini. Fix missing paths and empty tabs and recognize them by color. 
+   images, "Path Overview" as search and replace tool for MediaPanelCfg.ini. Fix missing paths and empty tabs and recognize them by color. 
 - **ES-DE integration:** system names as in ES-DE, scripts to link QuickPlay and ES-DE roms and media folders
 - **Tools tab improvements:** start tools with the selected game as context
   (variables such as %SYSTEM%), own order with separators, hotkeys;
@@ -23,7 +23,7 @@ media and convenience features.
   bulk import and setting of system images, show current media directory, start ES-DE with current system, 
 - **Multi-Directory Scan reworked:** system detection when scanning roms, skip empty parent folders, auto rename folders after System
 - **Emulator Finder:** all current Retroarch cores are integrated, option to choose recommended emulators
-- **MAME Options:** Mame arcade only" option
+- **MAME Options:** "Mame arcade only" option
 - **Core File Editor:** rename systems, including fixing dependecies 
 - **Game controller support** (XInput)
 - **Not mentioned:** many, many small fixes and details
