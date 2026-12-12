@@ -3,10 +3,10 @@
 Creates a uniform 1280x960 game view from images with the same name
 in snaps/, boxes/ and carts/.
 
-Version: 2026-12-12-cart-rotate
+Version: 2026-12-12-box-rotate-setting
 
 Landscape boxes are rotated 90° counter-clockwise when the view is made
-(the original file in boxes/ stays unchanged). With CART_ROTATE = True
+(BOX_ROTATE = True; the original file in boxes/ stays unchanged). With CART_ROTATE = True
 the same is done for landscape cartridges.
 
 With BOX_TYPE = "cd" CD covers are not rotated; spines scanned along on the
@@ -59,6 +59,11 @@ KEEP_ASPECT_RATIO = False
 #            wider box area, the cartridge/disc moves to the right
 #            Portrait (e.g. US covers): regular layout as for "cart"
 BOX_TYPE = "cart"
+
+# Rotate landscape boxes? (only with BOX_TYPE = "cart"; CD covers are never rotated)
+#   True  = landscape box images are rotated 90° counter-clockwise
+#   False = boxes are used as they are
+BOX_ROTATE = True
 
 # Rotate cartridges?
 #   True  = landscape cartridge images are rotated 90° counter-clockwise
@@ -369,10 +374,11 @@ def create_view(name: str,
             box_area = CD_BOX_AREA
             cart_area = CD_CART_AREA
         else:
-            # rotate landscape boxes 90° counter-clockwise
-            if box.width > box.height:
-                box = box.rotate(90, expand=True)
             label = "box"
+            # rotate landscape boxes 90° counter-clockwise (only in memory)
+            if BOX_ROTATE and box.width > box.height:
+                box = box.rotate(90, expand=True)
+                label = "box, rotated"
         paste_with_shadow(canvas, box, box_area, align_bottom=True)
         used.append(label)
     if cart_path is not None:
@@ -396,7 +402,7 @@ def create_view(name: str,
 
 def main() -> int:
     print("=" * 50)
-    print("  miximages.py  -  version 2026-12-12-cart-rotate")
+    print("  miximages.py  -  version 2026-12-12-box-rotate-setting")
     print("=" * 50)
     print()
 
